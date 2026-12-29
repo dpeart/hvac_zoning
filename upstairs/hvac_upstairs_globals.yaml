@@ -65,6 +65,37 @@ input_number:
     unit_of_measurement: "min"
     icon: mdi:timer-alert-outline
 
+  # --- Offline fallback (used only while the thermostat's cloud link is down) ---
+  # Last setpoint seen from the thermostat. No initial: restores across restarts.
+  # If the setpoint is changed at the wall during an outage, change it here too.
+  hvac_upstairs_last_setpoint:
+    name: HVAC Upstairs Last Setpoint
+    min: 45
+    max: 99
+    step: 0.5
+    unit_of_measurement: "°F"
+    icon: mdi:thermostat
+
+  # Blower power above this means the system is running (idle ~10 W, running ~90 W).
+  hvac_upstairs_blower_on_watts:
+    name: HVAC Upstairs Blower On Threshold
+    min: 12
+    max: 80
+    step: 1
+    initial: 20
+    unit_of_measurement: "W"
+    icon: mdi:fan
+
+input_select:
+  # What a running blower means while the cloud link is down. 'off' = not zoned.
+  hvac_upstairs_last_mode:
+    name: HVAC Upstairs Last Mode
+    options:
+      - "off"
+      - heating
+      - cooling
+    icon: mdi:hvac
+
 input_boolean:
   # Master toggle to enable/disable the custom zoning system entirely
   hvac_zoning_enabled:
@@ -76,3 +107,9 @@ input_text:
     max: 40
     initial: "0|0|0|0|0|0"
     icon: mdi:air-filter
+
+  # Local (non-cloud) power sensor for the upstairs indoor unit (IoTaWatt)
+  hvac_upstairs_blower_power_entity:
+    name: HVAC Upstairs Blower Power Entity ID
+    initial: "sensor.upinsidehp"
+    icon: mdi:flash

@@ -3,7 +3,64 @@
 # ==========================================
 
 template:
+  # --- THERMOSTAT LINK ---
+  # The thermostat is reachable only through Trane's cloud. Everything below reads
+  # sensor.upstairs_hvac_action / _target, which fall back to local data (blower
+  # power plus the last known mode and setpoint) while that link is down.
+  - binary_sensor:
+      - name: "Upstairs Thermostat Online"
+        unique_id: upstairs_thermostat_online
+        device_class: connectivity
+        state: >
+          {{ has_value('climate.upstairs_nativezone')
+             and state_attr('climate.upstairs_nativezone', 'hvac_action') is not none }}
+
   - sensor:
+      - name: "Upstairs HVAC Action"
+        unique_id: upstairs_hvac_action
+        icon: mdi:hvac
+        state: >
+          {% set clim = 'climate.upstairs_nativezone' %}
+          {% if is_state('input_boolean.hvac_test_mode', 'on') %}
+            {{ states('input_select.hvac_test_action') }}
+          {% elif has_value(clim) and state_attr(clim, 'hvac_action') is not none %}
+            {{ state_attr(clim, 'hvac_action') | string | lower }}
+          {% else %}
+            {% set src = expand(states('input_text.hvac_upstairs_blower_power_entity')) %}
+            {% set fresh = src | count > 0 and is_number(src[0].state)
+               and (now() - src[0].last_reported).total_seconds() <= 300 %}
+            {% set mode = states('input_select.hvac_upstairs_last_mode') %}
+            {% if not fresh or mode not in ['heating', 'cooling', 'off'] %}
+              {{ none }}
+            {% elif src[0].state | float > states('input_number.hvac_upstairs_blower_on_watts') | float(20) %}
+              {{ mode }}
+            {% else %}
+              idle
+            {% endif %}
+          {% endif %}
+        attributes:
+          source: >
+            {% set clim = 'climate.upstairs_nativezone' %}
+            {{ 'test' if is_state('input_boolean.hvac_test_mode', 'on')
+               else 'thermostat' if has_value(clim) and state_attr(clim, 'hvac_action') is not none
+               else 'local fallback' }}
+
+      - name: "Upstairs HVAC Target"
+        unique_id: upstairs_hvac_target
+        icon: mdi:thermostat
+        unit_of_measurement: "°F"
+        state: >
+          {% set clim = 'climate.upstairs_nativezone' %}
+          {% set hvac_action = state_attr(clim, 'hvac_action') %}
+          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
+          {% if is_state('input_boolean.hvac_test_mode', 'on') %}{% set target = states('input_number.hvac_test_target_temp') %}
+          {% elif not has_value(clim) or hvac_action is none %}{% set target = states('input_number.hvac_upstairs_last_setpoint') %}
+          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
+          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
+          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
+          {% else %}{% set target = none %}{% endif %}
+          {{ target | float if is_number(target) else none }}
+
       # --- ZONE 1: Stairs ---
       - name: "Upstairs Zone 1 Temp"
         unique_id: upstairs_zone_1_temp
@@ -33,14 +90,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_1_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_1_temp') | float(70) if test_mode else states('sensor.upstairs_zone_1_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}
@@ -113,14 +164,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_2_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_2_temp') | float(70) if test_mode else states('sensor.upstairs_zone_2_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}
@@ -193,14 +238,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_3_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_3_temp') | float(70) if test_mode else states('sensor.upstairs_zone_3_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}
@@ -273,14 +312,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_4_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_4_temp') | float(70) if test_mode else states('sensor.upstairs_zone_4_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}
@@ -330,20 +363,37 @@ template:
         icon: mdi:thermometer
         unit_of_measurement: "°F"
         # Production value is used only if the source sensor is numeric and has
-        # reported within the max-age window; otherwise unknown (zone fails open).
+        # reported within the max-age window. If the thermostat reading fails, the
+        # local fallback sensor is used; if both fail, unknown (zone fails open).
         state: >
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
-          {% set temp_ent = states('input_text.upstairs_hvac_zone_5_temp_entity') %}
-          {% set src = expand(temp_ent) %}
           {% set max_age = states('input_number.hvac_zone_sensor_max_age') | float(30) * 60 %}
-          {% set fresh = src | count > 0 and is_number(src[0].state)
-             and (now() - src[0].last_reported).total_seconds() <= max_age %}
-          {{ states('input_number.hvac_test_zone_5_temp') | float(70) | round(1) if test_mode else (src[0].state | float | round(1) if fresh else none) }}
+          {% set ns = namespace(src=none) %}
+          {% for ent in [states('input_text.upstairs_hvac_zone_5_temp_entity'), states('input_text.upstairs_hvac_zone_5_fallback_temp_entity')] %}
+            {% set src = expand(ent) %}
+            {% if ns.src is none and src | count > 0 and is_number(src[0].state)
+               and (now() - src[0].last_reported).total_seconds() <= max_age %}{% set ns.src = src[0] %}{% endif %}
+          {% endfor %}
+          {{ states('input_number.hvac_test_zone_5_temp') | float(70) | round(1) if test_mode else (ns.src.state | float | round(1) if ns.src is not none else none) }}
         attributes:
-          source_entity: "{{ states('input_text.upstairs_hvac_zone_5_temp_entity') }}"
+          source_entity: >
+            {% set max_age = states('input_number.hvac_zone_sensor_max_age') | float(30) * 60 %}
+            {% set ns = namespace(src=none) %}
+            {% for ent in [states('input_text.upstairs_hvac_zone_5_temp_entity'), states('input_text.upstairs_hvac_zone_5_fallback_temp_entity')] %}
+              {% set src = expand(ent) %}
+              {% if ns.src is none and src | count > 0 and is_number(src[0].state)
+                 and (now() - src[0].last_reported).total_seconds() <= max_age %}{% set ns.src = src[0] %}{% endif %}
+            {% endfor %}
+            {{ ns.src.entity_id if ns.src is not none else states('input_text.upstairs_hvac_zone_5_temp_entity') }}
           source_minutes_since_report: >
-            {% set src = expand(states('input_text.upstairs_hvac_zone_5_temp_entity')) %}
-            {{ ((now() - src[0].last_reported).total_seconds() / 60) | round(1) if src | count > 0 else none }}
+            {% set max_age = states('input_number.hvac_zone_sensor_max_age') | float(30) * 60 %}
+            {% set ns = namespace(src=none) %}
+            {% for ent in [states('input_text.upstairs_hvac_zone_5_temp_entity'), states('input_text.upstairs_hvac_zone_5_fallback_temp_entity')] %}
+              {% set src = expand(ent) %}
+              {% if ns.src is none and src | count > 0 and is_number(src[0].state)
+                 and (now() - src[0].last_reported).total_seconds() <= max_age %}{% set ns.src = src[0] %}{% endif %}
+            {% endfor %}
+            {{ ((now() - ns.src.last_reported).total_seconds() / 60) | round(1) if ns.src is not none else none }}
 
       - name: "Upstairs Zone 5 Error"
         unique_id: upstairs_zone_5_error
@@ -353,14 +403,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_5_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_5_temp') | float(70) if test_mode else states('sensor.upstairs_zone_5_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}
@@ -433,14 +477,8 @@ template:
           {% set test_mode = is_state('input_boolean.hvac_test_mode', 'on') %}
           {% set temp_ent = states('input_text.upstairs_hvac_zone_6_temp_entity') %}
           {% set current = states('input_number.hvac_test_zone_6_temp') | float(70) if test_mode else states('sensor.upstairs_zone_6_temp') %}
-          {% set hvac_action = states('input_select.hvac_test_action') if test_mode else state_attr('climate.upstairs_nativezone', 'hvac_action') %}
-          {% set clim = 'climate.upstairs_nativezone' %}
-          {# single-setpoint modes use 'temperature'; heat_cool uses low/high #}
-          {% if test_mode %}{% set target = states('input_number.hvac_test_target_temp') %}
-          {% elif state_attr(clim, 'temperature') is not none %}{% set target = state_attr(clim, 'temperature') %}
-          {% elif hvac_action == 'heating' %}{% set target = state_attr(clim, 'target_temp_low') %}
-          {% elif hvac_action == 'cooling' %}{% set target = state_attr(clim, 'target_temp_high') %}
-          {% else %}{% set target = none %}{% endif %}
+          {% set hvac_action = states('sensor.upstairs_hvac_action') %}
+          {% set target = states('sensor.upstairs_hvac_target') %}
           {% if not is_number(current) %}
             {{ none }}
           {% elif hvac_action not in ['heating', 'cooling'] %}

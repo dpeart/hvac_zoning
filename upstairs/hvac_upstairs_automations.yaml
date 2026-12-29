@@ -56,6 +56,57 @@
                       {{ sensor_entity }} has invalid or out-of-range value
                       {{ sensor_value }}; test temperature was reset to the test target.
 
+  - id: upstairs_remember_thermostat
+    alias: "HVAC Upstairs: Remember Thermostat Settings"
+    description: "Saves the thermostat's mode and setpoint while its cloud link is up, so zoning can continue from them during an internet outage."
+    trigger:
+      - platform: state
+        entity_id: climate.upstairs_nativezone
+      - platform: homeassistant
+        event: start
+      - platform: time_pattern
+        minutes: "/5"
+    condition:
+      - condition: state
+        entity_id: binary_sensor.upstairs_thermostat_online
+        state: "on"
+      - condition: template
+        value_template: "{{ has_value('climate.upstairs_nativezone') }}"
+    mode: queued
+    action:
+      - variables:
+          # In auto/heat_cool the direction is whichever ran last.
+          new_mode: >
+            {% set mode = states('climate.upstairs_nativezone') %}
+            {% set act = state_attr('climate.upstairs_nativezone', 'hvac_action') %}
+            {{ 'off' if mode == 'off'
+               else 'heating' if mode == 'heat' or (mode != 'cool' and act == 'heating')
+               else 'cooling' if mode == 'cool' or act == 'cooling'
+               else states('input_select.hvac_upstairs_last_mode') }}
+          new_setpoint: >
+            {% set c = 'climate.upstairs_nativezone' %}
+            {% set t = state_attr(c, 'temperature') %}
+            {{ t if t is not none
+               else state_attr(c, 'target_temp_low') if new_mode == 'heating'
+               else state_attr(c, 'target_temp_high') if new_mode == 'cooling'
+               else none }}
+      - choose:
+          - conditions: "{{ new_mode in ['off', 'heating', 'cooling'] and not is_state('input_select.hvac_upstairs_last_mode', new_mode) }}"
+            sequence:
+              - service: input_select.select_option
+                target:
+                  entity_id: input_select.hvac_upstairs_last_mode
+                data:
+                  option: "{{ new_mode }}"
+      - choose:
+          - conditions: "{{ is_number(new_setpoint) and new_setpoint | float != states('input_number.hvac_upstairs_last_setpoint') | float(0) }}"
+            sequence:
+              - service: input_number.set_value
+                target:
+                  entity_id: input_number.hvac_upstairs_last_setpoint
+                data:
+                  value: "{{ new_setpoint | float }}"
+
   - id: upstairs_deenergize_relays_on_disable
     alias: "HVAC Upstairs: De-energize Relays When Zoning Disabled"
     description: "Ensures all upstairs active damper relays are de-energized whenever the upstairs zoning system is disabled."
@@ -109,8 +160,7 @@
     description: "Opens active upstairs dampers when the thermostat reports idle in production mode."
     trigger:
       - platform: state
-        entity_id: climate.upstairs_nativezone
-        attribute: hvac_action
+        entity_id: sensor.upstairs_hvac_action
         to: idle
     condition:
       - condition: state
@@ -141,7 +191,7 @@
                         {{ is_state(repeat.item, 'on')
                            and is_state('input_boolean.hvac_zoning_enabled', 'on')
                            and is_state('input_boolean.hvac_test_mode', 'off')
-                           and state_attr('climate.upstairs_nativezone', 'hvac_action') == 'idle' }}
+                           and is_state('sensor.upstairs_hvac_action', 'idle') }}
                   sequence:
                     - service: homeassistant.turn_off
                       target:
@@ -222,9 +272,7 @@
     variables:
       test_mode: "{{ is_state('input_boolean.hvac_test_mode', 'on') }}"
       hvac_action: >
-        {{ iif(test_mode,
-               states('input_select.hvac_test_action'),
-               state_attr('climate.upstairs_nativezone', 'hvac_action') | string | lower) }}
+        {{ states('sensor.upstairs_hvac_action') }}
       # A zone's error is unknown when its temperature sensor has failed or the
       # thermostat reports no target. Its real demand can't be known then, so all
       # of its registers open; a missing target therefore opens the whole floor.

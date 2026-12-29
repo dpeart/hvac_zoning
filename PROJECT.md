@@ -6,6 +6,8 @@
 
 This is a **zoned HVAC control system** for a two-story home, implemented as a set of Home Assistant *(HA)* configuration packages. Each floor has its own thermostat (`climate.upstairs_nativezone` / `climate.downstairs_nativezone`) and its own 16-channel ESPHome relay board driving motorized register dampers. For each room/zone the system compares the zone's temperature with the floor thermostat's setpoint and opens only as many of that zone's dampers as its demand calls for, while guaranteeing a minimum number of open registers to protect the blower.
 
+Upstairs keeps zoning through an internet outage; see [Offline fallback](#offline-fallback-upstairs-only). Downstairs opens every damper when its thermostat's cloud link is down.
+
 The two floors are fully independent: separate helpers, sensors, automations and dashboard views, with no shared entities.
 
 Each floor runs in one of two modes:
@@ -24,7 +26,7 @@ packages/hvac_zoning/                       (git: github.com/dpeart/hvac_zoning)
 │   ├── hvac_upstairs_globals.yaml          # Tuning knobs, master enable, min-air allocation text helper
 │   ├── hvac_upstairs_inputs.yaml           # Register counts, zone names, temp/occupancy entity wiring
 │   ├── hvac_upstairs_sensors.yaml          # Template sensors: temp, error, demand, registers, diagnostics
-│   ├── hvac_upstairs_automations.yaml      # 5 automations (control loop + safety/test helpers)
+│   ├── hvac_upstairs_automations.yaml      # 6 automations (control loop + safety/test/offline helpers)
 │   └── hvac_upstairs_test.yaml             # Test-mode toggle, action, target, zone temp sliders
 ├── downstairs/
 │   ├── hvac_downstairs_globals.yaml        # Same as upstairs, all prefixed hvac_downstairs_
@@ -117,6 +119,26 @@ Relay **OFF (de-energized) = damper open**; relay **ON (energized) = damper clos
 The relay-to-zone mapping and each zone's physical capacity are **hard-coded** in the automations (control loop, allocator, sensor-failure map) and in the sensors. The `*_registers` input_numbers feed only the demand → register calculation and are clamped to the zone's relay count, so they can lower a zone's resolution but never exceed its relays.
 
 Occupancy entities are placeholders (`binary_sensor.placeholder_*`) for every zone except upstairs Z2 (`binary_sensor.trisensor_8_occupancy`).
+
+---
+
+## Offline Fallback (upstairs only)
+
+The XL824 thermostats have no local API: `climate.*_nativezone` and `sensor.*_nativezone_temperature` (including Trane's remote Master Bed sensor) reach HA only through Trane's cloud. The room sensors (Zigbee), relays (ESPHome) and power monitor (IoTaWatt) are local. The thermostat keeps running the equipment by itself during an outage.
+
+All upstairs logic reads two sensors instead of the climate entity:
+
+| Sensor | Cloud link up | Cloud link down |
+|--------|---------------|-----------------|
+| `sensor.upstairs_hvac_action` | thermostat `hvac_action` | `input_select.hvac_upstairs_last_mode` while the blower draws more than `input_number.hvac_upstairs_blower_on_watts` (20 W), otherwise `idle` |
+| `sensor.upstairs_hvac_target` | thermostat setpoint | `input_number.hvac_upstairs_last_setpoint` |
+| `sensor.upstairs_zone_5_temp` | thermostat reading | `sensor.master_bed_climate_temperature` (entity set in `input_text.upstairs_hvac_zone_5_fallback_temp_entity`) |
+
+`automation.hvac_upstairs_remember_thermostat_settings` saves mode and setpoint while the link is up. `binary_sensor.upstairs_thermostat_online` shows the link state.
+
+- **Master Bed sensor not installed yet (2026-12-29).** Add a Zigbee sensor beside Trane's remote sensor and name its entity `sensor.master_bed_climate_temperature`. Until then Master Bed's two registers stay open during an outage and the other zones keep zoning.
+- **Still fails open:** if the blower power is missing or over 5 minutes old, or the remembered mode is `off` or unknown, every damper opens.
+- **Limits:** a setpoint or mode changed at the wall during an outage is not seen (change the remembered values on the dashboard). Fan-only running looks like heating or cooling. The blower takes up to about 90 s to pass 20 W after a call starts.
 
 ---
 
@@ -281,6 +303,7 @@ One view per floor, same layout:
 | History graph (1 h) | Production | Total demand, min-air added, requested, actual open, per-zone demand registers |
 | Zone Temperature Sensors | Production | `*_temp_entity` input_texts (temporary edits — see Helpers) and each zone sensor's minutes since last report |
 | Test bench | Test | Action, target, zone temp sliders, **Run Zone Loop Now** |
+| Offline Fallback (upstairs) | Always | Cloud link, action/target/Master Bed source in use, blower power, remembered mode and setpoint |
 | Tuning | Always | Min airflow, sensitivity, deadband, weights, loop interval, sensor max age |
 | Dampers glance | Always | The floor's 10 active relays (ON = closed, OFF = open) |
 | Total Demand gauge | Always | 0–10 |
@@ -348,5 +371,7 @@ Still open:
 - [ ] **Duplication:** each floor's YAML is hand-copied per zone and per relay; any logic change must be made in many places per floor. Consider a generator script if the logic keeps changing.
 
 ### History
+
+**2026-12-29 — upstairs zoning live.** Final relay wiring confirmed by switching each of the 10 relays by hand; mapping updated to match (commit `8915c3f`). Baseline at 16:38, thermostat idle, heat setpoint 67 °F: Master Bath 64.7, Master Bed 67.0, Bed 1 67.9, Bed 3 68.5, Stairs 68.6, Bed 2 69.0 °F. Master Bath is the zone to watch.
 
 The original upstream automation opened all of a zone's relays on any demand (all-or-nothing), and its min-airflow safeguard opened only Zone 1 and was then overridden by Zone 1's own block. Both were replaced by proportional per-relay control and deficit allocation through `rN_eff`; allocation later moved from fixed rotation to error-priority. Subsequent commits added idle/disable/sensor-failure fail-open paths, restore of tuning values across restarts, and the airflow diagnostic sensors.

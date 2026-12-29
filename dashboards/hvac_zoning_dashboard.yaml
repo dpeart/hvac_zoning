@@ -232,6 +232,32 @@ views:
           - entity: input_number.hvac_zone_sensor_max_age
             name: Sensor Max Age
 
+      # ---------- OFFLINE FALLBACK (thermostat cloud link and what replaces it) ----------
+      - type: entities
+        title: Offline Fallback
+        show_header_toggle: false
+        entities:
+          - entity: binary_sensor.upstairs_thermostat_online
+            name: Thermostat Cloud Link
+          - entity: sensor.upstairs_hvac_action
+            name: Action In Use
+          - type: attribute
+            entity: sensor.upstairs_hvac_action
+            attribute: source
+            name: Action Source
+          - entity: sensor.upstairs_hvac_target
+            name: Target In Use
+          - type: attribute
+            entity: sensor.upstairs_zone_5_temp
+            attribute: source_entity
+            name: Master Bed Temp Source
+          - entity: sensor.upinsidehp
+            name: Blower Power
+          - entity: input_select.hvac_upstairs_last_mode
+            name: Remembered Mode
+          - entity: input_number.hvac_upstairs_last_setpoint
+            name: Remembered Setpoint
+
       # ---------- OUTPUTS (always: this is what the loop actually did) ----------
       - type: glance
         title: "Dampers (relay ON = closed, OFF = open)"
