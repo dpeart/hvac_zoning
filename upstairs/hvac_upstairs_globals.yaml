@@ -54,6 +54,17 @@ input_number:
     unit_of_measurement: "registers"
     icon: mdi:air-filter
 
+  # A zone sensor that hasn't reported for this long is treated as failed
+  # (zone temp -> unknown -> zone fails open). No initial: restores across
+  # restarts; a newly created helper starts at the minimum (30).
+  hvac_zone_sensor_max_age:
+    name: HVAC Zone Sensor Max Age
+    min: 30
+    max: 360
+    step: 5
+    unit_of_measurement: "min"
+    icon: mdi:timer-alert-outline
+
 input_boolean:
   # Master toggle to enable/disable the custom zoning system entirely
   hvac_zoning_enabled:

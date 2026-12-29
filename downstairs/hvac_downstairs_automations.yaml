@@ -219,13 +219,14 @@ automation:
         {{ iif(test_mode,
                states('input_select.hvac_downstairs_test_action'),
                state_attr('climate.downstairs_nativezone', 'hvac_action') | string | lower) }}
-      # A failed zone sensor requests all of that zone's registers open. This
-      # also prevents minimum-airflow allocation from targeting the failed zone.
-      r1: "{{ states('sensor.downstairs_zone_1_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_1_temp')) else 2 }}"
-      r2: "{{ states('sensor.downstairs_zone_2_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_2_temp')) else 2 }}"
-      r3: "{{ states('sensor.downstairs_zone_3_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_3_temp')) else 3 }}"
-      r4: "{{ states('sensor.downstairs_zone_4_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_4_temp')) else 2 }}"
-      r5: "{{ states('sensor.downstairs_zone_5_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_5_temp')) else 1 }}"
+      # A zone's error is unknown when its temperature sensor has failed or the
+      # thermostat reports no target. Its real demand can't be known then, so all
+      # of its registers open; a missing target therefore opens the whole floor.
+      r1: "{{ states('sensor.downstairs_zone_1_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_1_error')) else 2 }}"
+      r2: "{{ states('sensor.downstairs_zone_2_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_2_error')) else 2 }}"
+      r3: "{{ states('sensor.downstairs_zone_3_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_3_error')) else 3 }}"
+      r4: "{{ states('sensor.downstairs_zone_4_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_4_error')) else 2 }}"
+      r5: "{{ states('sensor.downstairs_zone_5_raw_registers') | int(0) if is_number(states('sensor.downstairs_zone_5_error')) else 1 }}"
       total_demand: "{{ r1 + r2 + r3 + r4 + r5 }}"
       total_max_registers: 10
       min_airflow: "{{ [states('input_number.hvac_downstairs_min_airflow') | int(1), 10] | min }}"
@@ -260,6 +261,9 @@ automation:
            capacity are skipped. NOTE: only Jinja2-core features are used
            (namespace scalar mutation); the `combine` filter is NOT available
            in HA. #}
+        {# Full zones must be excluded explicitly: once no zone is eligible every
+           candidate ties at -9999, and a full Z5 would win the tie and use up
+           deficit without opening a register. #}
         {% for _pass in [1, 2, 3] %}
           {% set ns.a1 = 0 %}{% set ns.a2 = 0 %}{% set ns.a3 = 0 %}{% set ns.a4 = 0 %}{% set ns.a5 = 0 %}
           {% for _j in range(0, 5) %}
@@ -276,11 +280,11 @@ automation:
                 {% set c4 = err4 if (s4 > 0 and ns.a4 == 0) else -9999 %}
                 {% set c5 = err5 if (s5 > 0 and ns.a5 == 0) else -9999 %}
                 {% set emax = [c1, c2, c3, c4, c5] | max %}
-                {% if c5 >= emax %}{% set ns.e5 = ns.e5 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a5 = 1 %}
-                {% elif c1 >= emax %}{% set ns.e1 = ns.e1 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a1 = 1 %}
-                {% elif c2 >= emax %}{% set ns.e2 = ns.e2 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a2 = 1 %}
-                {% elif c3 >= emax %}{% set ns.e3 = ns.e3 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a3 = 1 %}
-                {% elif c4 >= emax %}{% set ns.e4 = ns.e4 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a4 = 1 %}
+                {% if s5 > 0 and ns.a5 == 0 and c5 >= emax %}{% set ns.e5 = ns.e5 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a5 = 1 %}
+                {% elif s1 > 0 and ns.a1 == 0 and c1 >= emax %}{% set ns.e1 = ns.e1 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a1 = 1 %}
+                {% elif s2 > 0 and ns.a2 == 0 and c2 >= emax %}{% set ns.e2 = ns.e2 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a2 = 1 %}
+                {% elif s3 > 0 and ns.a3 == 0 and c3 >= emax %}{% set ns.e3 = ns.e3 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a3 = 1 %}
+                {% elif s4 > 0 and ns.a4 == 0 and c4 >= emax %}{% set ns.e4 = ns.e4 + 1 %}{% set ns.left = ns.left - 1 %}{% set ns.a4 = 1 %}
                 {% endif %}
               {% else %}
                                                                 {# Total demand is zero: repeatedly fill the eligible zone
@@ -294,11 +298,11 @@ automation:
                 {% set c4 = err4 if (s4 > 0) else -9999 %}
                 {% set c5 = err5 if (s5 > 0) else -9999 %}
                 {% set emax = [c1, c2, c3, c4, c5] | max %}
-                {% if c5 >= emax %}{% set ns.e5 = ns.e5 + 1 %}{% set ns.left = ns.left - 1 %}
-                {% elif c1 >= emax %}{% set ns.e1 = ns.e1 + 1 %}{% set ns.left = ns.left - 1 %}
-                {% elif c2 >= emax %}{% set ns.e2 = ns.e2 + 1 %}{% set ns.left = ns.left - 1 %}
-                {% elif c3 >= emax %}{% set ns.e3 = ns.e3 + 1 %}{% set ns.left = ns.left - 1 %}
-                {% elif c4 >= emax %}{% set ns.e4 = ns.e4 + 1 %}{% set ns.left = ns.left - 1 %}
+                {% if s5 > 0 and c5 >= emax %}{% set ns.e5 = ns.e5 + 1 %}{% set ns.left = ns.left - 1 %}
+                {% elif s1 > 0 and c1 >= emax %}{% set ns.e1 = ns.e1 + 1 %}{% set ns.left = ns.left - 1 %}
+                {% elif s2 > 0 and c2 >= emax %}{% set ns.e2 = ns.e2 + 1 %}{% set ns.left = ns.left - 1 %}
+                {% elif s3 > 0 and c3 >= emax %}{% set ns.e3 = ns.e3 + 1 %}{% set ns.left = ns.left - 1 %}
+                {% elif s4 > 0 and c4 >= emax %}{% set ns.e4 = ns.e4 + 1 %}{% set ns.left = ns.left - 1 %}
                 {% endif %}
               {% endif %}
             {% endif %}
@@ -316,29 +320,9 @@ automation:
       r4_eff: "{{ r4 + z4_extra }}"
       r5_eff: "{{ r5 + z5_extra }}"
     action:
+      # Zoning-disabled handling lives in "De-energize Relays When Zoning
+      # Disabled"; this loop's enable condition stops it from running then.
       - choose:
-          # --- ZONING DISABLED: DE-ENERGIZE ALL RELAYS ---
-          - conditions:
-              - condition: template
-                value_template: "{{ not is_state('input_boolean.hvac_downstairs_zoning_enabled', 'on') }}"
-            sequence:
-              - service: homeassistant.turn_off
-                target:
-                  entity_id:
-                    - switch.basement_downstairs_iotmug_16_relay_relay_1
-                    - switch.basement_downstairs_iotmug_16_relay_relay_2
-                    - switch.basement_downstairs_iotmug_16_relay_relay_3
-                    - switch.basement_downstairs_iotmug_16_relay_relay_4
-                    - switch.basement_downstairs_iotmug_16_relay_relay_5
-                    - switch.basement_downstairs_iotmug_16_relay_relay_6
-                    - switch.basement_downstairs_iotmug_16_relay_relay_7
-                    - switch.basement_downstairs_iotmug_16_relay_relay_8
-                    - switch.basement_downstairs_iotmug_16_relay_relay_9
-                    - switch.basement_downstairs_iotmug_16_relay_relay_10
-              - service: system_log.write
-                data:
-                  level: warning
-                  message: "HVAC Downstairs zoning disabled: all relays de-energized."
           # --- ACTIVE CONDITIONING (Heating or Cooling) ---
           - conditions:
               - condition: template

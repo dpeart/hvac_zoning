@@ -1,330 +1,352 @@
 ﻿# HVAC Zoning System — Home Assistant Package
 
+*Last reviewed: 2026-12-07 (against commit `590eec1`).*
+
 ## Project Overview
 
-This is a **zoned HVAC control system** for a two-story home, implemented as a Home Assistant *(HA)* configuration package. It opens and closes motorized damper relays (via ESPHome relay boards) per room/zone to direct conditioned air only where it is needed, based on each zone's temperature error against a central thermostat setpoint.
+This is a **zoned HVAC control system** for a two-story home, implemented as a set of Home Assistant *(HA)* configuration packages. Each floor has its own thermostat (`climate.upstairs_nativezone` / `climate.downstairs_nativezone`) and its own 16-channel ESPHome relay board driving motorized register dampers. For each room/zone the system compares the zone's temperature with the floor thermostat's setpoint and opens only as many of that zone's dampers as its demand calls for, while guaranteeing a minimum number of open registers to protect the blower.
 
-The system has two operational modes:
+The two floors are fully independent: separate helpers, sensors, automations and dashboard views, with no shared entities.
 
-1. **Production mode** — reads real zone temperatures and the real thermostat state, computes per-zone demand, and drives the dampers accordingly.
-2. **Test mode** — initializes the per-zone temperature sliders from their assigned live sensors upon entry, then uses those sliders (along with test target/action) so the whole demand→register→relay pipeline can be exercised and validated at a fast 10-second cadence.
+Each floor runs in one of two modes:
 
-> **Why test mode exists:** the owner wanted to validate the automation logic (demand math, minimum-airflow allocation, proportional relay control) before trusting it in production, using a dashboard as a test bench.
+1. **Production mode** — reads the real zone temperature sensors and the real thermostat target/`hvac_action`, and drives the dampers.
+2. **Test mode** — on entry, copies each zone's live sensor reading into a per-zone test slider; from then on the sliders, a test target, and a test action replace the real inputs. The control loop runs every 10 s so the whole demand → register → relay pipeline can be exercised from the dashboard. **The relays are really switched in test mode.**
 
 ---
 
 ## Repository Layout
 
 ```
-packages/hvac_zoning/
+packages/hvac_zoning/                       (git: github.com/dpeart/hvac_zoning)
+├── PROJECT.md                              # This file
 ├── upstairs/
-│   ├── hvac_upstairs_globals.yaml       # Upstairs tuning knobs (deadband, sensitivity, weights, loop interval, min airflow)
-│   ├── hvac_upstairs_automations.yaml  # Control loop automation
-│   ├── hvac_upstairs_inputs.yaml       # Zone helpers: names, temp/occupancy entity wiring
-│   ├── hvac_upstairs_sensors.yaml      # Template sensors: temp, error, demand, raw registers, total
-│   └── hvac_upstairs_test.yaml         # Test-mode inputs (define entities used by dashboard)
+│   ├── hvac_upstairs_globals.yaml          # Tuning knobs, master enable, min-air allocation text helper
+│   ├── hvac_upstairs_inputs.yaml           # Register counts, zone names, temp/occupancy entity wiring
+│   ├── hvac_upstairs_sensors.yaml          # Template sensors: temp, error, demand, registers, diagnostics
+│   ├── hvac_upstairs_automations.yaml      # 5 automations (control loop + safety/test helpers)
+│   └── hvac_upstairs_test.yaml             # Test-mode toggle, action, target, zone temp sliders
 ├── downstairs/
-│   ├── hvac_downstairs_automations.yaml  # Downstairs control loop
-│   ├── hvac_downstairs_globals.yaml      # Downstairs tuning knobs (own set, prefixed hvac_downstairs_)
-│   ├── hvac_downstairs_inputs.yaml       # Downstairs zone helpers
-│   ├── hvac_downstairs_sensors.yaml      # Downstairs template sensors
-│   └── hvac_downstairs_test.yaml         # Downstairs test-mode inputs
+│   ├── hvac_downstairs_globals.yaml        # Same as upstairs, all prefixed hvac_downstairs_
+│   ├── hvac_downstairs_inputs.yaml         # Zone names, temp/occupancy entity wiring
+│   ├── hvac_downstairs_sensors.yaml
+│   ├── hvac_downstairs_automations.yaml
+│   └── hvac_downstairs_test.yaml           # Test-mode helpers AND the per-zone register counts
 └── dashboards/
-    ├── hvac_zoning_dashboard.yaml        # YAML-mode dashboard: Upstairs + Downstairs views (single file)
-    ├── hvac_upstairs_dashboard.yaml      # Extracted upstairs view (source reference)
-    └── hvac_downstairs_dashboard.yaml    # Extracted downstairs view (source reference)
+    └── hvac_zoning_dashboard.yaml          # The YAML-mode dashboard (Upstairs + Downstairs views)
 ```
 
-**Loading mechanism:** `configuration.yaml` loads this project's packages **explicitly**, one `!include` per file (no recursive glob), e.g.:
+> Note the file asymmetry: upstairs register counts live in `hvac_upstairs_inputs.yaml`, downstairs register counts live in `hvac_downstairs_test.yaml`.
+
+### Loading mechanism
+
+`configuration.yaml` loads each package file **explicitly**, one `!include` per file:
+
 ```yaml
 homeassistant:
   packages:
     pkg_upstairs_globals: !include packages/hvac_zoning/upstairs/hvac_upstairs_globals.yaml
     pkg_upstairs_automations: !include packages/hvac_zoning/upstairs/hvac_upstairs_automations.yaml
-    # ... one entry per package file
+    pkg_upstairs_inputs: !include packages/hvac_zoning/upstairs/hvac_upstairs_inputs.yaml
+    pkg_upstairs_sensors: !include packages/hvac_zoning/upstairs/hvac_upstairs_sensors.yaml
+    pkg_upstairs_test: !include packages/hvac_zoning/upstairs/hvac_upstairs_test.yaml
+    pkg_downstairs_automations: !include packages/hvac_zoning/downstairs/hvac_downstairs_automations.yaml
+    pkg_downstairs_globals: !include packages/hvac_zoning/downstairs/hvac_downstairs_globals.yaml
+    pkg_downstairs_inputs: !include packages/hvac_zoning/downstairs/hvac_downstairs_inputs.yaml
+    pkg_downstairs_sensors: !include packages/hvac_zoning/downstairs/hvac_downstairs_sensors.yaml
+    pkg_downstairs_test: !include packages/hvac_zoning/downstairs/hvac_downstairs_test.yaml
 ```
 
-This is deliberate: `!include_dir_named packages` would recursively glob **every** `.yaml` under `packages/` into a package definition, which breaks on the dashboard files (top-level `title:`/`views:` are not valid package keys) and silently collides on duplicate basenames across subfolders. Loading explicitly keeps `dashboards/` (and any other non-package YAML) safe inside the repo. Package names (`pkg_*`) are arbitrary but must be unique.
+This is deliberate: `!include_dir_named packages` would glob **every** `.yaml` under `packages/`, which breaks on the dashboard files (top-level `title:`/`views:` are not valid package keys) and collides on duplicate basenames across subfolders. A new package file must be added to this list by hand. Package names (`pkg_*`) are arbitrary but must be unique. (`packages/washing_machine.yaml` is a separate, unrelated package.)
 
-**Dashboard:** the single YAML-mode dashboard `hvac_zoning_dashboard.yaml` is registered in `configuration.yaml` and loaded from disk on every restart (no pasting, no drift). The two per-floor files are kept as per-floor sources for reference.
+### Dashboard registration
 
-> **YAML-mode dashboard registration:** under `lovelace: dashboards:`, the **dictionary key is the URL path** and Home Assistant requires it to contain a hyphen (`-`). Use `hvac-zoning` (not `hvac_zoning`). **Important:** do **not** set a top-level `lovelace: mode: yaml` — that switches the default Overview dashboard to YAML mode and hides it unless a `ui-lovelace.yaml` exists. Only declare the extra dashboard:
-> ```yaml
-> lovelace:
->   dashboards:
->     hvac-zoning:
->       mode: yaml
->       title: HVAC Zoning
->       icon: mdi:air-filter
->       filename: packages/hvac_zoning/dashboards/hvac_zoning_dashboard.yaml
-> ```
-> This registers only the extra YAML dashboard; the default Overview stays in storage mode.
+```yaml
+lovelace:
+  dashboards:
+    hvac-zoning:            # the key is the URL path and MUST contain a hyphen
+      mode: yaml
+      title: HVAC Zoning
+      icon: mdi:air-filter
+      filename: packages/hvac_zoning/dashboards/hvac_zoning_dashboard.yaml
+```
 
-**Entity naming conventions:**
-- Upstairs: `input_number.hvac_test_zone_1_temp`, `sensor.upstairs_zone_1_error`, `input_boolean.hvac_test_mode`, etc.
-- Downstairs: everything is prefixed `hvac_downstairs_*` (e.g. `hvac_downstairs_test_mode`, `sensor.downstairs_zone_1_error`).
-- The prefix separation is essential — both floors coexist in the same HA instance, so **entity IDs must not collide**.
+Do **not** add a top-level `lovelace: mode: yaml` — that switches the default Overview dashboard to YAML mode and hides it unless a `ui-lovelace.yaml` exists.
+
+### Entity naming
+
+Both floors live in one HA instance, so entity IDs must never collide. The naming is historical and not symmetric:
+
+| Kind | Upstairs | Downstairs |
+|------|----------|------------|
+| Tuning / enable | `hvac_zone_*`, `hvac_min_airflow`, `hvac_zoning_enabled` | `hvac_downstairs_zone_*`, `hvac_downstairs_min_airflow`, `hvac_downstairs_zoning_enabled` |
+| Zone wiring / counts | `upstairs_hvac_zone_N_*` | `hvac_downstairs_zone_N_*` |
+| Test helpers | `hvac_test_*` | `hvac_downstairs_test_*` |
+| Template sensors | `sensor.upstairs_*` | `sensor.downstairs_*` |
+| Automations | `automation.hvac_upstairs_*` | `automation.hvac_downstairs_*` |
 
 ---
 
 ## Zone & Relay Topology
 
-### Upstairs (device: `upstairs-iotmug-16-relay`; switch entities: `switch.iotmug_16_relay_board_relay_N`)
+Relay **OFF (de-energized) = damper open**; relay **ON (energized) = damper closed**. Every safety path therefore works by turning relays off.
 
-| Zone | Register count (input_number) | Relays |
-|------|-------------------------------|--------|
-| Z1 Stairs | 1 | relay 1 |
-| Z2 Bed 1 | 2 | relays 2, 3 |
-| Z3 Bed 2 | 2 | relays 4, 5 |
-| Z4 Bed 3 | 1 | relay 6 |
-| Z5 Master Bed | 2 | relays 7, 8 |
-| Z6 Master Bath | 2 | relays 9, 10 |
-| **Total** | **10** | 10 relays |
+### Upstairs — thermostat `climate.upstairs_nativezone`, relays `switch.iotmug_16_relay_board_relay_N`
 
-Upstairs uses relays 1 through 10; relays 11 through 16 are unused and left non-energized (not shown on the dashboard).
+| Zone | Name | Registers | Relays | Default temp sensor |
+|------|------|-----------|--------|---------------------|
+| Z1 | Stairs | 1 | 1 | `sensor.upstairs_climate_temperature` |
+| Z2 | Bed 1 | 2 | 2, 3 | `sensor.bed_1_climate_temperature` |
+| Z3 | Bed 2 | 2 | 4, 5 | `sensor.bed_2_climate_temperature` |
+| Z4 | Bed 3 | 1 | 6 | `sensor.bed_3_climate_temperature` |
+| **Z5** | **Master Bed (thermostat zone)** | 2 | 7, 8 | `sensor.upstairs_nativezone_temperature` |
+| Z6 | Master Bath | 2 | 9, 10 | `sensor.master_bath_climate_temperature` |
+| | **Total** | **10** | relays 11–16 unused, never commanded | |
 
-### Downstairs (device: `downstairs-iotmug-16-relay`; switch entities: `switch.basement_downstairs_iotmug_16_relay_relay_N`)
+### Downstairs — thermostat `climate.downstairs_nativezone`, relays `switch.basement_downstairs_iotmug_16_relay_relay_N`
 
-| Zone | Register count (input_number) | Relays |
-|------|-------------------------------|--------|
-| Z1 Kitchen | 2 | relays 1, 2 |
-| Z2 Dining | 2 | relays 3, 4 |
-| Z3 Living | 3 | relays 5, 6, 7 |
-| Z4 Office | 2 | relays 8, 9 |
-| Z5 Stairs | 1 | relay 10 |
-| **Total** | **10** | 10 relays |
+| Zone | Name | Registers | Relays | Default temp sensor |
+|------|------|-----------|--------|---------------------|
+| Z1 | Kitchen | 2 | 1, 2 | `sensor.kitchen_kitchen_climate_temperature` |
+| Z2 | Dining | 2 | 3, 4 | `sensor.dining_climate_temperature` |
+| Z3 | Living | 3 | 5, 6, 7 | `sensor.living_climate_temperature` |
+| Z4 | Office | 2 | 8, 9 | `sensor.office_climate_temperature` |
+| **Z5** | **Stairs (thermostat zone)** | 1 | 10 | `sensor.downstairs_nativezone_temperature` |
+| | **Total** | **10** | relays 11–16 unused, never commanded | |
 
-Downstairs uses the `downstairs-iotmug-16-relay` board, whose Home Assistant relay entities use the `switch.iotmug_16_relay_board_relay_N` naming pattern.
+The relay-to-zone mapping and each zone's physical capacity are **hard-coded** in the automations (control loop, allocator, sensor-failure map) and in the sensors. The `*_registers` input_numbers feed only the demand → register calculation and are clamped to the zone's relay count, so they can lower a zone's resolution but never exceed its relays.
+
+Occupancy entities are placeholders (`binary_sensor.placeholder_*`) for every zone except upstairs Z2 (`binary_sensor.trisensor_8_occupancy`).
 
 ---
 
-## Core Concepts & Math
+## Control Math
 
-### 1. Temperature Error (per-zone template sensor `*_error`)
+### 1. Zone temperature — `sensor.<floor>_zone_N_temp`
 
-```
-error = |current_temp − target_temp|  (signed by action direction)
-```
+Test mode: the zone's test slider. Production: the state of the entity named in the zone's `*_temp_entity` input_text, **only if** it is numeric **and** that entity has reported within the floor's *sensor max age* (default 30 min, judged by the source's `last_reported`, which updates on every report even when the value is unchanged). Otherwise the template renders `none`, which HA turns into state `unknown` (no silent 70 °F fallback), and the zone fails open.
 
-- **Cooling:** `error = current − target` (positive when room is hotter than setpoint).
-- **Heating:** `error = target − current` (positive when room is colder than setpoint).
-- **Idle/off:** error = 0.
-- **Test mode:** `target` = `hvac_test_target_temp`, `current` = per-zone test temp slider, `action` = `hvac_test_action`.
-- **Production:** `target` = thermostat `temperature` attribute, `current` = zone's configured temp sensor, `action` = thermostat `hvac_action` attribute.
+This catches a dead or unplugged battery sensor long before ZHA marks it unavailable (6 h by default). Each zone temp sensor exposes `source_entity` and `source_minutes_since_report` attributes; the dashboard shows the latter. Caveat: an HA restart re-writes every restored entity's state, which resets `last_reported`, so a sensor that died before the restart is only flagged one max-age period after the restart. Don't render the literal string `'unknown'`: on a sensor with a unit that raises a "non-numeric value" error instead of changing state.
 
-### 2. Demand (per-zone template sensor `*_demand`)
+### 2. Signed error — `sensor.<floor>_zone_N_error`
 
 ```
-raw_demand = (error − deadband) / sensitivity     # 0 if error ≤ deadband
-raw_demand = min(raw_demand, 1.0)                 # capped
-demand     = raw_demand × (weight_occupied if occupied else weight_unoccupied)
+cooling:     error = current − target
+heating:     error = target − current
+otherwise:   error = 0
 ```
 
-- **Deadband** (`hvac_zone_deadband`): error below this produces zero demand (currently 0.5°F default, tuned down to 0.1 during testing).
-- **Sensitivity** (`hvac_zone_sensitivity`): error→demand scaling. Lower = more aggressive.
-- **Weights** (`hvac_zone_weight_occupied` / `hvac_zone_weight_unoccupied`): set both to 1.0 so occupancy doesn't dampen airflow (owner may never add occupancy sensors).
-- **Important pitfall:** raw demand is *capped at 1.0* before weighting, so an unoccupied zone with weight 0.2 can never exceed 0.2 demand — a 3-register zone caps at `ceil(0.2×3) = 1` register regardless of error. This is why the weights defaulting to 0.2 caused "master bath only opens 1 damper" confusion.
+Positive error means "this zone needs air in the active mode". In production `current` is the zone temp sensor above (so it inherits the staleness check). Test mode uses `*_test_target_temp` and `*_test_action`. Production uses the thermostat's `hvac_action` and its target:
 
-### 3. Raw Registers (per-zone template sensor `*_raw_registers`)
+- the `temperature` attribute in single-setpoint modes (heat, cool);
+- in heat_cool (auto) mode, where `temperature` is empty, `target_temp_low` while heating and `target_temp_high` while cooling.
+
+Result: `unknown` if the zone temperature isn't numeric; `0` if the action isn't heating/cooling; `unknown` if heating/cooling but no target can be found (no 72 °F fallback).
+
+### 3. Demand — `sensor.<floor>_zone_N_demand`
+
+```
+demand = 0                                     if error ≤ deadband
+raw    = min((error − deadband) / sensitivity, 1.0)
+demand = raw × (weight_occupied if occupancy entity is 'on' else weight_unoccupied)
+```
+
+Because the cap is applied *before* weighting, a weight below 1.0 also caps the zone's maximum demand (weight 0.2 → a 2-register zone can never open more than 1). Since almost all occupancy entities are placeholders, **`weight_unoccupied` is effectively the weight for every zone** — keep it at 1.0 unless real occupancy sensors are added.
+
+### 4. Demand registers — `sensor.<floor>_zone_N_raw_registers`
 
 ```
 registers = ceil(demand × zone_register_count)
 ```
 
-### 4. Total Demand (`sensor.*_total_demand`)
+`zone_register_count` is the `*_registers` input_number clamped to the zone's relay count (upstairs 1/2/2/1/2/2, downstairs 2/2/3/2/1).
+
+### 5. Total demand — `sensor.<floor>_total_demand`
+
+Sum of the zone demand registers (0–10).
+
+### 6. Minimum-airflow allocation (control-loop variables)
+
+`min_airflow` (register equivalents, capped at 10) protects the blower. In the loop:
 
 ```
-total = Σ raw_registers over zones
+rN         = zone's raw_registers, or the zone's full capacity if its error is unknown (failed temp sensor or no thermostat target)
+total      = Σ rN
+deficit    = max(min_airflow − total, 0)
+extraN     = registers handed out by the allocator
+rN_eff     = rN + extraN                       # drives the relays
 ```
 
-### 5. Minimum Airflow Allocation (automation variables)
+The allocator hands out the deficit one register at a time, never beyond a zone's physical capacity, choosing the eligible zone with the **highest signed error** (the zone furthest behind setpoint, or least over-shot):
 
-The `hvac_min_airflow` input (register equivalents, default 1) protects the blower/furnace; airflow is capped at each floor's 10-register maximum. When `total_demand < min_airflow`, the **deficit** is allocated **one register at a time, prioritizing the zones with the highest current signed error** (positive = needs airflow in the active mode). This directs the compulsory airflow to the zones that most need it instead of a fixed rotation. Zones already at physical capacity are skipped:
+- **Total demand > 0:** at most one extra register per zone per pass (upstairs 2 passes, downstairs 3), spreading the minimum air across the neediest zones.
+- **Total demand = 0:** fills the highest-error zone to capacity before moving to the next, concentrating the minimum air.
 
-```
-deficit       = max(min_airflow − total_demand, 0)
-alloc         = allocate_by_error(deficit, err1..errN, caps)
-rN_eff        = rN + alloc[N]   # effective register count used by relays
-```
+Tie-break order — upstairs: Z5 → Z6 → Z2 → Z1 → Z3 → Z4; downstairs: Z5 → Z1 → Z2 → Z3 → Z4. The thermostat zone always wins ties. Zones already at full capacity (including any with a failed sensor) are never chosen. If the thermostat is heating/cooling but reports no target, every zone's error is unknown, so the whole floor opens.
 
-**When demand exists:** each allocation pass gives at most one extra register per zone, prioritizing the highest signed-error zones first.
+The allocation is written to `input_text.hvac_<floor>_min_airflow_allocation` as `e1|e2|…` for the dashboard diagnostics, and reset to all zeros whenever the loop is not actively heating/cooling.
 
-**When total demand is zero:** minimum-air registers are concentrated into the coolest eligible zone (highest signed error), filling it to physical capacity before moving to the next-coolest. Thermostat zone wins ties. In both modes the requested minimum register floor is preserved, subject to total zone capacity.
-- Upstairs: thermostat zone **Master Bed (Z5)**, capacities Z1=1, Z2=2, Z3=2, Z4=1, Z5=2, Z6=2.
-- Downstairs: thermostat zone **Stairs (Z5)**, capacities Z1=2, Z2=2, Z3=3, Z4=2, Z5=1.
+> **Implementation constraint:** the allocator uses only core Jinja2 (`namespace` scalar mutation, `min`/`max`). Do **not** use the `combine` filter — it is not available in HA's Jinja2 and makes the whole automation fail to load (which previously froze the loop, the dashboard button and the relays).
 
-Ties in error value resolve to the thermostat zone first, then physical order. Pass count is the largest zone's spare capacity (upstairs 2 passes, downstairs 3 because Living has 3 registers).
+### 7. Relay control
 
-> **Implementation note:** the allocator variables use only core Jinja2 features (`namespace` scalar mutation, `max`). Do **not** use the `combine` filter here — it is not available in Home Assistant's Jinja2 and will cause the entire automation to fail to load (which previously froze the loop, the dashboard button, and the relays).
-
-### 6. Proportional Relay Control (automation)
-
-Each relay is toggled **individually** so the number of open relays in a zone matches the *effective* register count:
-
-```
-open relay N_i  iff  rN_eff ≥ i
-close relay N_i otherwise (default)
-```
-
-Each relay's target is evaluated on every control loop, but the automation issues a relay service call **only when its current state differs from the target**. Relay OFF means damper open; relay ON means damper closed. This avoids repeatedly commanding motors that are already in position while preserving the same register-to-relay mapping.
+For each relay *i* (1-based within its zone): **open (turn_off) if `rN_eff ≥ i`, else close (turn_on)**. A service call is issued only when the relay's current state differs from the target, so dampers already in position are not re-commanded.
 
 ---
 
-## Automation: Control Loop (`automation.upstairs_hvac_control_loop` / `automation.hvac_downstairs_zone_control_loop`)
+## Automations (per floor)
 
-### Trigger & Conditions
+| Automation | Trigger | What it does |
+|------------|---------|--------------|
+| **Zone Control Loop** (`automation.hvac_<floor>_zone_control_loop`) | `time_pattern` every 10 s; conditions: zoning enabled AND (test mode OR `epoch_seconds % loop_interval == 0`) | Computes rN / allocation / rN_eff. If action is heating/cooling: logs, writes the allocation, sets each relay. Otherwise (idle/off/fan/unavailable): clears the allocation and opens every damper. |
+| **Open Dampers When Thermostat Idle** | Thermostat `hvac_action` changes to `idle` | Production + zoning enabled only. Opens all closed dampers immediately instead of waiting up to one loop interval. |
+| **Open Affected Dampers on Temperature Sensor Failure** | A zone `*_temp` sensor becomes `unknown`/`unavailable` | Production + zoning enabled only. Opens just that zone's dampers and logs a warning. The loop then keeps treating the zone as fully open and keeps running the other zones normally. |
+| **De-energize Relays When Zoning Disabled** | Enable switch → off, HA start, and every 30 s | Only while zoning is disabled: turns off any active relay not already off, resets the allocation text, logs. Guarantees a disabled floor can't leave dampers closed. |
+| **Initialize Test Zone Temperatures** | Test mode → on | Copies each zone's live sensor (if numeric and 50–90 °F) into its test slider; otherwise sets the slider to the test target and logs a warning. |
 
-The periodic control loop is unchanged: it runs every 10 s in test mode and at the configured interval in production. A separate production-only automation triggers when the floor thermostat's `hvac_action` attribute changes to `idle`; when zoning is enabled it turns off active relays (opening dampers), checking the current mode and action before each call. This avoids waiting for the periodic gate and avoids test-mode idle events overriding the selected test action. The response starts when HA receives the state update; thermostat reporting and damper movement still take time.
-
-### Action Flow
-
-1. **Compute variables** (action, raw registers rN, total_demand, min_airflow, deficit, extras, effective rN_eff).
-2. **If zoning is disabled (`hvac_*_zoning_enabled` off):** de-energize all zoning-controlled relays (open all dampers). A dedicated fail-safe reconciles on disable, Home Assistant startup, and every 30 seconds while zoning remains disabled; it only sends OFF commands to relays not already OFF. Thus stopped/disabled control loops cannot leave zoning dampers energized, and repeated checks do not repeatedly command already-open dampers.
-3. **If action in [heating, cooling]:**
-   - Log active loop summary.
-   - If deficit > 0, log min-airflow warning.
-   - Per relay (all zones): open/close based on `rN_eff ≥ i`.
-4. **Else (idle/off/unavailable):** periodic-loop failsafe — open ALL dampers (turn_off all relays) + warning log. In production, the separate thermostat-idle automation opens active dampers immediately, independent of the periodic interval.
-
----
-
-## Sensors (Template) — Per Floor
-
-For each zone N:
-
-| Sensor | ID pattern | Meaning |
-|--------|-----------|---------|
-| Error | `sensor.upstairs_zone_N_error` / `sensor.downstairs_zone_N_error` | Signed temp error (°F) in action direction |
-| Demand | `sensor.upstairs_zone_N_demand` / `sensor.downstairs_zone_N_demand` | 0–1.0 demand value (weighted) |
-| Raw Registers | `sensor.upstairs_zone_N_raw_registers` / `sensor.downstairs_zone_N_raw_registers` | Effective register count (0–cap) |
-| Total | `sensor.upstairs_total_demand` / `sensor.downstairs_total_demand` | Sum of raw registers |
-
-The error sensors are test-mode aware: they substitute test inputs when `input_boolean.hvac_*_test_mode` is on. Demand and registers derive from error, so they follow automatically.
+Notes:
+- The `loop_interval` modulo relies on the 10-second trigger, so the interval should be a multiple of 10 (the slider step enforces this).
+- The loop does nothing while zoning is disabled (enable condition); the disable fail-safe automation owns that state.
+- Log messages go to `system_log` (`Active Loop` info, `Minimum Airflow Enforced` warning, failsafe/disable/sensor-failure warnings).
 
 ---
 
-## Input Helpers (Knobs & Wiring)
+## Template Sensors (per floor)
 
-### Global tuning (per floor)
+| Sensor | Meaning |
+|--------|---------|
+| `sensor.<floor>_zone_N_temp` | Zone temperature in use (test slider or real sensor) |
+| `sensor.<floor>_zone_N_error` | Signed error, °F |
+| `sensor.<floor>_zone_N_demand` | Weighted demand, 0–1 (or more if weight > 1) |
+| `sensor.<floor>_zone_N_raw_registers` | Demand-derived registers for the zone (before min-air) |
+| `sensor.<floor>_zone_N_min_air_registers` | Extra registers the last active loop gave this zone |
+| `sensor.<floor>_zone_N_actual_open_registers` | Count of the zone's relays currently OFF (`unknown` if any relay is unavailable) |
+| `sensor.<floor>_zone_N_register_M_source` | Per-relay label: `Demand-driven`, `Minimum airflow`, `Sensor failure (fail-open)`, `Closed`, `Open (not demand/min-air allocation)`, `Unknown` |
+| `sensor.<floor>_total_demand` | Σ zone demand registers |
+| `sensor.<floor>_min_air_registers_added` | Σ zone min-air registers |
+| `sensor.<floor>_registers_requested` | total demand + min-air added |
+| `sensor.<floor>_actual_open_registers` | Σ actual open registers |
 
-| Input | Purpose | Default |
-|-------|---------|---------|
-| `input_number.hvac_zone_deadband` | Error threshold below which no demand (°F) | 0.5 (tested at 0.1) |
-| `input_number.hvac_zone_sensitivity` | Error→demand scaling | 1.0 |
-| `input_number.hvac_zone_weight_occupied` | Occupied multiplier | 1.0 |
-| `input_number.hvac_zone_weight_unoccupied` | Unoccupied multiplier | 1.0 |
-| `input_number.hvac_zone_loop_interval` | Production loop seconds | 90 |
-| `input_number.hvac_min_airflow` | Minimum register equivalents | 1 |
-| `input_boolean.hvac_zoning_enabled` | Master on/off | off |
-
-(Downstairs equivalents all prefixed `hvac_downstairs_`; note `hvac_zone_loop_interval` upstairs lives in `upstairs/hvac_upstairs_globals.yaml`, downstairs in its own `downstairs/hvac_downstairs_globals.yaml`.)
-
-These tuning `input_number` helpers omit YAML `initial:` values so Home Assistant can restore the last slider value after restart. On first creation, before a saved value exists, a helper starts at its minimum; set the desired operating values from the dashboard or Developer Tools. Internal allocation and test helpers may still define `initial:` values.
-
-### Test bench inputs
-
-| Input | Purpose |
-|-------|---------|
-| `input_boolean.hvac_test_mode` | Toggle test mode (also gates dashboard conditionals) |
-| `input_select.hvac_test_action` | heating / cooling / idle / off |
-| `input_number.hvac_test_target_temp` | Test setpoint (°F) |
-| `input_number.hvac_test_zone_N_temp` | Per-zone current temp slider (°F) — 0.1°F steps |
-
-When test mode is enabled, an automation copies each zone's assigned temperature sensor value into its corresponding test slider. Only numeric readings from 50–90°F are copied. If a sensor is unavailable or out of range, the slider is reset to the test target temperature and a warning is logged, preventing a stale restored slider value from silently being used. In production mode, unavailable or non-numeric zone temperature sensors yield an `unknown` zone temperature/error instead of assuming 70°F. A dedicated fail-open automation turns OFF every relay belonging to that affected zone (opening its dampers), and the periodic control loop continues managing the other zones. Failed zones are excluded from minimum-airflow allocation because their relays are already treated as fully open. A warning is written to the system log.
-
-The legacy `input_number.hvac_test_zone_N_registers` (0–13 sliders) still exist but are **no longer read** by the automation; they were replaced by the temperature-driven test bench. Leave them unused.
-
-### Zone wiring (input_text)
-
-| Input | Purpose |
-|-------|---------|
-| `input_text.hvac_zone_N_name` | Display name |
-| `input_text.*_zone_N_temp_entity` | **Entity ID of the zone's temperature sensor** — this is how you assign sensors per zone |
-| `input_text.*_zone_N_occ_entity` | Occupancy binary sensor (placeholders for most zones) |
-
-> **Assigning temperature sensors:** set the `input_text` state in Developer Tools → States or via the dashboard's "Zone Temperature Sensors" card (production mode). Editing `initial:` in YAML does NOT update already-created helpers.
+"Actual open" reflects live relay states at all times (including idle, failsafe and manual changes). Min-air and source labels reflect the **last active control-loop allocation**, so after an out-of-band relay change (idle, manual) the source labels can show `Open (not demand/min-air allocation)`. Open relays in a zone whose temperature sensor has failed show `Sensor failure (fail-open)`.
 
 ---
 
-## Dashboard (Lovelace)
+## Helpers
 
-The dashboard (`dashboards/hvac_zoning_dashboard.yaml`, path `hvac-zoning`) has two views — Upstairs and Downstairs. Each view has **conditionally visible cards** keyed on the floor's test-mode boolean:
+### Tuning (per floor; downstairs names prefixed `hvac_downstairs_`)
 
-### Demand and actual airflow diagnostics
+| Helper | Range | Purpose | Live value (2026-12-07) up / down |
+|--------|-------|---------|------------------|
+| `input_number.hvac_zone_deadband` | 0.1–2.0 °F | Error below this → no demand | 0.2 / 0.5 |
+| `input_number.hvac_zone_sensitivity` | 0.5–3.0 | °F of error above deadband for full demand | 2.8 / 1.0 |
+| `input_number.hvac_zone_weight_occupied` | 1.0–2.0 | Occupied multiplier | 1.0 / 1.0 |
+| `input_number.hvac_zone_weight_unoccupied` | 0.2–1.0 | Unoccupied multiplier (effectively all zones) | 1.0 / 1.0 |
+| `input_number.hvac_zone_loop_interval` | 10–300 s | Production loop period | 180 / 180 |
+| `input_number.hvac_min_airflow` | 1–10 | Minimum open registers while heating/cooling | 6 / 6 |
+| `input_number.hvac_zone_sensor_max_age` | 30–360 min | A zone sensor silent for longer than this is treated as failed | new (30) |
+| `input_boolean.hvac_zoning_enabled` | | Master enable | on / on |
 
-The dashboard distinguishes **Total Demand** (demand-derived register target) from **Actual Open Registers** (counted from current relay states; OFF means open) and **Min-Air Registers Added** (the most recent active heating/cooling loop's allocation). Zone cards show demand, min-air allocation, and actual open counts. A register-source list labels each physical register `Demand-driven`, `Minimum airflow`, `Closed`, `Open (not demand/min-air allocation)`, or `Unknown`.
+These have **no `initial:`**, so HA restores the last value across restarts. On a fresh install they start at their **minimum** (e.g. unoccupied weight 0.2, loop interval 10 s) — set them from the dashboard before enabling zoning.
 
-Actual-open counts reflect relay states continuously, including idle, failsafe, or manual changes. Min-air/source attribution reflects the last active control-loop allocation, not guaranteed causal history after an out-of-band relay change. Unavailable relay states show as `Unknown`, not closed.
+### Zone wiring and register counts
 
+| Helper | Purpose |
+|--------|---------|
+| `input_text.upstairs_hvac_zone_N_name` / `hvac_downstairs_zone_N_name` | Display name (not used by the dashboard, which hard-codes titles) |
+| `input_text.upstairs_hvac_zone_N_temp_entity` / `hvac_downstairs_zone_N_temp_entity` | Entity ID of the zone's temperature sensor |
+| `input_text.upstairs_hvac_zone_N_occ_entity` / `hvac_downstairs_zone_N_occ_entity` | Occupancy binary_sensor entity ID |
+| `input_number.upstairs_hvac_zone_N_registers` / `hvac_downstairs_zone_N_registers` | Register count used in the demand → register calculation (clamped to the relay count) |
 
-| Card | Visibility | Contents |
-|------|-----------|----------|
-| Thermostat + Enable + Test Mode | Always | Master controls |
-| Zone math grid (error/demand/registers per zone) | **Always** | Test-aware sensors, so it shows live demand in both modes |
-| History graph | Production only (`state_not: 'on'`) | Total demand + per-zone registers over 1h |
-| Zone Temperature Sensors | Production only | `input_text` wiring helpers (click to assign sensors) |
-| Test bench inputs | Test only (`state: 'on'`) | Action, target, 5–6 zone temp sliders, "Run Zone Loop Now" button |
-| Tuning | Always | Min airflow, sensitivity, deadband, weights, loop interval |
-| Relay glance | Always | Per-relay damper state (ON=closed, OFF=open) |
-| Gauge | Always | Total demand vs max (10 upstairs / 10 downstairs) |
-| Last run + logbook | Always | Automation entity, `last-triggered`, recent log |
+All of these **do** have `initial:` values. For YAML-defined helpers, `initial:` wins over the restored value on every restart, so **the YAML file is the source of truth**: a change made on the dashboard or in Developer Tools lasts only until the next restart. To change a zone's sensor permanently, edit `initial:` in the inputs file and restart.
 
-**"Run Zone Loop Now" button** uses `automation.trigger` with `skip_condition: true` — required, otherwise the modulo condition silently aborts manual runs.
+### Test bench (per floor)
 
-**Known limitation:** conditional cards render unconditionally while the dashboard is in **edit mode**; exit edit mode to see the test/production switching.
+| Helper | Purpose |
+|--------|---------|
+| `input_boolean.hvac_test_mode` / `hvac_downstairs_test_mode` | Test mode (`initial: off`, so a restart always returns to production) |
+| `input_select.hvac_test_action` / `hvac_downstairs_test_action` | heating / cooling / idle / off |
+| `input_number.hvac_test_target_temp` / `hvac_downstairs_test_target_temp` | Test setpoint, 50–90 °F |
+| `input_number.hvac_test_zone_N_temp` / `hvac_downstairs_test_zone_N_temp` | Per-zone test temperature, 0.1 °F steps |
 
 ---
 
-## Deployment / Onboarding Steps
+## Dashboard (`/hvac-zoning`)
 
-1. **Load packages:** the HVAC package files load on restart via the explicit `!include` entries in `configuration.yaml` under `homeassistant.packages`. Restart or "Reload all YAML" after editing entity definitions. After changing control-loop triggers, verify the climate entities expose the expected `hvac_action` attribute and test heating-to-idle on each floor; confirm relay opening in the automation trace.
-2. **Dashboard:** the YAML-mode dashboard `dashboards/hvac_zoning_dashboard.yaml` is registered under `lovelace: dashboards: hvac-zoning:` in `configuration.yaml` (no top-level `lovelace: mode`, so the default Overview stays intact) and loads from disk on restart. Edits to the `.yaml` need a restart (or Dev Tools → YAML → reload Lovelace).
-3. **Assign temp sensors:** in production mode, use the "Zone Temperature Sensors" card (or Developer Tools → States) to point each `input_text.*_temp_entity` at the real sensor entity ID. Upstairs defaults are `sensor.trisensor_8_air_temperature`, `sensor.bed_1_climate_temperature`, `sensor.bed_2_climate_temperature`, `sensor.bed_3_climate_temperature`, `sensor.upstairs_nativezone_temperature`, and `sensor.master_bath_climate_temperature` for Zones 1–6, respectively.
-4. **Verify zones:** confirm the thermostat climate entity matches the floor (`climate.upstairs_nativezone` / `climate.downstairs_nativezone`), and relay entity prefixes (`switch.iotmug_16_relay_board_relay_N` / `switch.iotmug_16_relay_board_relay_N`).
+One view per floor, same layout:
+
+| Card | Visible | Contents |
+|------|---------|----------|
+| Thermostat + Zoning + Test Mode | Always | Master controls |
+| Zone grid | Always | Per zone: temp, error, demand, demand registers, min-air registers, actual open |
+| History graph (1 h) | Production | Total demand, min-air added, requested, actual open, per-zone demand registers |
+| Zone Temperature Sensors | Production | `*_temp_entity` input_texts (temporary edits — see Helpers) and each zone sensor's minutes since last report |
+| Test bench | Test | Action, target, zone temp sliders, **Run Zone Loop Now** |
+| Tuning | Always | Min airflow, sensitivity, deadband, weights, loop interval, sensor max age |
+| Dampers glance | Always | Relays 1–10 (ON = closed, OFF = open) |
+| Total Demand gauge | Always | 0–10 |
+| Register Counts | Always | Actual open, min-air added |
+| Register Source | Always | Per-relay source labels |
+| Last Automation Run + logbook | Always | Control-loop automation |
+
+**Run Zone Loop Now** calls `automation.trigger` with `skip_condition: true`; without it the interval condition silently aborts manual runs. Conditional cards show unconditionally while the dashboard is in edit mode. Dashboard edits take effect after a restart or a Lovelace reload.
 
 ---
 
-## Testing Workflow (Test Mode)
+## Deployment Checklist
 
-1. Toggle **Test Mode** ON on the dashboard. Each zone's test temperature slider is initialized from its assigned sensor; adjust sliders as needed.
-2. Set **Test Action** (heating/cooling).
-3. Set **Test Target** and per-zone **temp sliders** (0.1°F steps).
-4. Loop runs every 10 s; watch zone math cards update, then relay glance reflect dampers.
-5. Use **Run Zone Loop Now** for an immediate single pass.
-6. Watch `system_log` for `Active Loop` (info) and `Minimum Airflow Enforced` (warning) messages.
+1. Make sure every package file has its `!include` line in `configuration.yaml` and that the `hvac-zoning` dashboard is registered.
+2. Restart HA (template sensors, helpers and automations all need a full restart or the matching YAML reload).
+3. On a fresh install, set the tuning sliders (they start at minimum).
+4. Check each zone's `*_temp_entity` points at a live sensor (the zone temp sensor should be numeric, not `unknown`). Change sensors in the inputs YAML, not only in the UI.
+5. Confirm the climate entities expose `hvac_action` and `temperature`, then test a heating → idle transition on each floor and check the automation traces show the dampers opening.
 
-### Demand → Registers quick reference (occupied, weight 1.0, sensitivity 1.0)
+## Test Workflow
 
-| Error (°F) | Demand | Registers (3-reg zone) |
-|-----------|--------|------------------------|
-| ≤ deadband | 0 | 0 |
-| +0.1 above db | ~0.1 | 1 |
-| +0.5 above db | ~0.5 | 2 |
-| +0.9 above db | ~0.9 | 3 |
+1. Turn **Test Mode** on for the floor; the zone sliders are seeded from live sensors.
+2. Set **Test Action** (heating/cooling) and **Test Target**.
+3. Move zone sliders (0.1 °F steps). The loop runs every 10 s; watch the zone grid, register sources and dampers glance.
+4. **Run Zone Loop Now** forces an immediate pass.
+5. Watch `system_log` for `Active Loop` and `Minimum Airflow Enforced`.
+6. Turn test mode off when done — the next production loop takes the dampers back.
 
-(With deadband 0.5/sensitivity 1.0: error 0.6→1 reg, 1.1→2 regs, 1.6→3 regs.)
+Quick reference, 2-register zone, weight 1.0, deadband 0.5, sensitivity 1.0: error ≤ 0.5 → 0 registers; 0.6–1.0 → 1 register; > 1.0 → 2 registers. Increasing sensitivity spreads this out (sensitivity 2.8 needs 2.8 °F above the deadband for full demand).
 
 ---
 
 ## Troubleshooting & Gotchas
 
-- **Min-airflow didn't open enough dampers:** allocation opens one register at a time, prioritizing the zones with the highest current error (falling back to thermostat-first when no zone needs airflow), repeating passes until the deficit is met. Zones that are already full are skipped. Check the `Minimum Airflow Enforced` warning log for the effective demands.
-- **Unoccupied zones cap at 1 register:** caused by `min(raw, 1.0)` before the 0.2 unoccupied weight. Fix: raise `hvac_zone_weight_unoccupied` to 1.0 (both floors now default 1.0).
-- **`input_number` "expected a mapping/float" errors:** means an entity body got indented under another entity (nested instead of top-level). Check indentation in `hvac_*_test.yaml`.
-- **Dashboard "expected str at entity_ids[N]" history error:** a card got nested inside the history-graph's `entities:` list (indentation bug). Keep conditional cards at the top level of `cards:`.
-- **Changing `initial:` in YAML doesn't update existing helpers** — the value in `.storage` wins. Use the dashboard slider or Developer Tools → States, or delete the helper and reload.
-- **Entity ID from automation alias:** YAML automations get `automation.<slugified_alias>` (e.g. `alias: "HVAC Upstairs: Zone Control Loop"` → `automation.hvac_upstairs_zone_control_loop`). The dashboard must target exactly this.
-- **`automation.trigger` without `skip_condition: true`** will silently no-op due to the modulo condition — always pass `skip_condition: true` for manual test runs.
-- **Test sliders step:** keep 0.1°F so you can hit register thresholds; 0.5°F steps jump straight to max registers.
-- **BOM/encoding:** files were saved with a UTF-8 BOM at the top; HA tolerates it, but re-saving as UTF-8 without BOM avoids subtle issues. Watch for `Â°F` mojibake from encoding round-trips in PowerShell (`Set-Content -Encoding utf8` writes a BOM on Windows PowerShell).
-- **behind the scenes — the inherited bug history:** the original upstream automation opened ALL of a zone's relays on any demand (all-or-nothing), and the old min-airflow safeguard opened only Zone 1 then immediately got overridden by Zone 1's own block. Both were fixed: proportional per-relay control and deficit allocation via `rN_eff`.
+- **Zone stuck at 1 register:** check `weight_unoccupied` (a weight < 1 caps demand) and the zone's register-count helper.
+- **Sensor change "reverted" after restart:** YAML `initial:` won; edit the inputs file.
+- **Tuning value reset to minimum:** the helper was recreated (renamed/removed then re-added); re-set it.
+- **`input_number` "expected a mapping/float":** an entity got indented under another one.
+- **History card "expected str at entity_ids[N]":** a card got nested inside a history-graph `entities:` list.
+- **Automation entity IDs come from the alias:** `alias: "HVAC Upstairs: Zone Control Loop"` → `automation.hvac_upstairs_zone_control_loop`. Renaming an alias breaks the dashboard button and logbook.
+- **Whole control loop missing / not running:** usually a template error (e.g. `combine`) preventing load; check Settings → System → Logs.
+- **Encoding:** several YAML files start with a UTF-8 BOM. HA tolerates it, but Windows PowerShell `Set-Content -Encoding utf8` adds one and round-trips can turn `°F` into `Â°F`. Prefer an editor that saves UTF-8 without BOM.
 
 ---
 
-## Future Work / Open Items
+## Review Findings / Open Items
 
-- [ ] Verify downstairs relay board entity prefix (`iotmug_16_` is a placeholder).
-- [ ] Assign real temp sensors for Bed 3 / Master Bath (upstairs Z4/Z6) and all downstairs zones.
-- [ ] Occupancy: if real occupancy sensors are never installed, the weight inputs (both 1.0) make occupancy a no-op — safe to leave.
-- [ ] `hvac_test_zone_N_registers` legacy sliders could be removed once the temperature-driven bench is confirmed stable.
-- [ ] Consider making min-airflow allocation occupancy-aware (favor occupied zones) if sensors are added.
+Fixed on 2026-12-07 (from the review that day):
+
+- [x] Error sensors fell back to 72 °F in heat_cool mode — now use `target_temp_low`/`target_temp_high`.
+- [x] Temp/error sensors rendered the string `'unknown'` (a "non-numeric value" error on sensors with a unit, which could stop the fail-open automation from ever firing) — now render `none`.
+- [x] Register-count inputs could exceed the zone's relay count and inflate total demand — now clamped in every zone.
+- [x] Downstairs min-airflow slider max 13 → 10.
+- [x] Register Source labels now show `Sensor failure (fail-open)`.
+- [x] Removed: the loops' unreachable "zoning disabled" branch, upstairs legacy helpers (`hvac_test_zone_N_registers`, `hvac_zone_5_test_temp`), the stale per-floor dashboard files, and the stale "Thermostat/Return" label on upstairs Z1.
+
+- [x] Dead battery sensors kept their last value for up to 6 h (ZHA default) — zone temp now goes `unknown` when the source hasn't reported within the sensor max age (30 min).
+
+Still open:
+
+- [ ] **Tune sensor max age:** only Upstairs Stairs (`sensor.upstairs_climate_temperature`) was measured (median 7.5 min, worst 22 min between reports over 3 days). Watch the "last report" rows on the dashboard for a few days; if any healthy sensor gets near 30 min, raise the max age.
+- [ ] **Verify after restart:** pull a zone sensor's entity ID to something bogus (or unplug it) in production and confirm the zone temp goes `unknown`, the fail-open automation opens that zone, and the log has no "non-numeric value" errors.
+- [ ] **Orphaned entities:** the removed helpers may linger in Settings → Entities as "unavailable/restored"; delete them there.
+- [ ] **Occupancy:** with placeholders, occupancy is a no-op as long as both weights stay 1.0. If real sensors are added, consider making min-airflow allocation occupancy-aware.
+- [ ] **Duplication:** each floor's YAML is hand-copied per zone and per relay; any logic change must be made in many places per floor. Consider a generator script if the logic keeps changing.
+
+### History
+
+The original upstream automation opened all of a zone's relays on any demand (all-or-nothing), and its min-airflow safeguard opened only Zone 1 and was then overridden by Zone 1's own block. Both were replaced by proportional per-relay control and deficit allocation through `rN_eff`; allocation later moved from fixed rotation to error-priority. Subsequent commits added idle/disable/sensor-failure fail-open paths, restore of tuning values across restarts, and the airflow diagnostic sensors.

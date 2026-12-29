@@ -52,21 +52,11 @@ input_number:
     initial: 2
     icon: mdi:air-filter
 
-  # --- Workbench Test Slider ---
-  hvac_zone_5_test_temp:
-    name: "Zone 5 Master Bed Test Temp"
-    min: 50
-    max: 90
-    step: 0.5
-    initial: 72
-    unit_of_measurement: "°F"
-    icon: mdi:thermometer-lines
-
 input_text:
   # --- Zone Friendly Names ---
   upstairs_hvac_zone_1_name:
     name: "Upstairs Zone 1 Name"
-    initial: "Stairs (Thermostat/Return)"
+    initial: "Stairs"
     icon: mdi:label
   upstairs_hvac_zone_2_name:
     name: "Upstairs Zone 2 Name"
@@ -91,7 +81,7 @@ input_text:
 
   # --- Zone Temperature & Occupancy Entity IDs ---
   
-  # Zone 1: Stairs (Thermostat / Return Reference)
+  # Zone 1: Stairs
   upstairs_hvac_zone_1_temp_entity:
     name: "Upstairs Zone 1 Temp Entity ID"
     initial: "sensor.upstairs_climate_temperature"

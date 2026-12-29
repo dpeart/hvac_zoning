@@ -129,6 +129,36 @@ views:
               name: Z5 Master Bed
             - entity: input_text.upstairs_hvac_zone_6_temp_entity
               name: Z6 Master Bath
+            - type: attribute
+              entity: sensor.upstairs_zone_1_temp
+              attribute: source_minutes_since_report
+              name: Z1 Stairs last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.upstairs_zone_2_temp
+              attribute: source_minutes_since_report
+              name: Z2 Bed 1 last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.upstairs_zone_3_temp
+              attribute: source_minutes_since_report
+              name: Z3 Bed 2 last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.upstairs_zone_4_temp
+              attribute: source_minutes_since_report
+              name: Z4 Bed 3 last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.upstairs_zone_5_temp
+              attribute: source_minutes_since_report
+              name: Z5 Master Bed last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.upstairs_zone_6_temp
+              attribute: source_minutes_since_report
+              name: Z6 Master Bath last report
+              suffix: min ago
 
       # ---------- TEST ONLY: bench inputs ----------
       - type: conditional
@@ -199,6 +229,8 @@ views:
             name: Weight · Unoccupied
           - entity: input_number.hvac_zone_loop_interval
             name: Loop Interval
+          - entity: input_number.hvac_zone_sensor_max_age
+            name: Sensor Max Age
 
       # ---------- OUTPUTS (always: this is what the loop actually did) ----------
       - type: glance
@@ -378,6 +410,31 @@ views:
               name: Z4 Office
             - entity: input_text.hvac_downstairs_zone_5_temp_entity
               name: Z5 Stairs
+            - type: attribute
+              entity: sensor.downstairs_zone_1_temp
+              attribute: source_minutes_since_report
+              name: Z1 Kitchen last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.downstairs_zone_2_temp
+              attribute: source_minutes_since_report
+              name: Z2 Dining last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.downstairs_zone_3_temp
+              attribute: source_minutes_since_report
+              name: Z3 Living last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.downstairs_zone_4_temp
+              attribute: source_minutes_since_report
+              name: Z4 Office last report
+              suffix: min ago
+            - type: attribute
+              entity: sensor.downstairs_zone_5_temp
+              attribute: source_minutes_since_report
+              name: Z5 Stairs last report
+              suffix: min ago
 
       # ---------- TEST ONLY: bench inputs ----------
       - type: conditional
@@ -445,6 +502,8 @@ views:
             name: Weight · Unoccupied
           - entity: input_number.hvac_downstairs_zone_loop_interval
             name: Loop Interval
+          - entity: input_number.hvac_downstairs_zone_sensor_max_age
+            name: Sensor Max Age
 
       # ---------- OUTPUTS (always: this is what the loop actually did) ----------
       - type: glance
