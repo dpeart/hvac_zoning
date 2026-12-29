@@ -95,13 +95,13 @@ Relay **OFF (de-energized) = damper open**; relay **ON (energized) = damper clos
 
 | Zone | Name | Registers | Relays | Default temp sensor |
 |------|------|-----------|--------|---------------------|
-| Z1 | Stairs | 1 | 1 | `sensor.upstairs_climate_temperature` |
-| Z2 | Bed 1 | 2 | 2, 3 | `sensor.bed_1_climate_temperature` |
-| Z3 | Bed 2 | 2 | 4, 5 | `sensor.bed_2_climate_temperature` |
-| Z4 | Bed 3 | 1 | 6 | `sensor.bed_3_climate_temperature` |
-| **Z5** | **Master Bed (thermostat zone)** | 2 | 7, 8 | `sensor.upstairs_nativezone_temperature` |
-| Z6 | Master Bath | 2 | 9, 10 | `sensor.master_bath_climate_temperature` |
-| | **Total** | **10** | relays 11–16 unused, never commanded | |
+| Z1 | Stairs | 1 | 5 | `sensor.upstairs_climate_temperature` |
+| Z2 | Bed 1 | 2 | 12, 13 | `sensor.bed_1_climate_temperature` |
+| Z3 | Bed 2 | 2 | 10, 11 | `sensor.bed_2_climate_temperature` |
+| Z4 | Bed 3 | 1 | 9 | `sensor.bed_3_climate_temperature` |
+| **Z5** | **Master Bed (thermostat zone)** | 2 | 3, 4 | `sensor.upstairs_nativezone_temperature` |
+| Z6 | Master Bath | 2 | 1, 2 | `sensor.master_bath_climate_temperature` |
+| | **Total** | **10** | relays 6–8 and 14–16 unused, never commanded | |
 
 ### Downstairs — thermostat `climate.downstairs_nativezone`, relays `switch.basement_downstairs_iotmug_16_relay_relay_N`
 
@@ -282,7 +282,7 @@ One view per floor, same layout:
 | Zone Temperature Sensors | Production | `*_temp_entity` input_texts (temporary edits — see Helpers) and each zone sensor's minutes since last report |
 | Test bench | Test | Action, target, zone temp sliders, **Run Zone Loop Now** |
 | Tuning | Always | Min airflow, sensitivity, deadband, weights, loop interval, sensor max age |
-| Dampers glance | Always | Relays 1–10 (ON = closed, OFF = open) |
+| Dampers glance | Always | The floor's 10 active relays (ON = closed, OFF = open) |
 | Total Demand gauge | Always | 0–10 |
 | Register Counts | Always | Actual open, min-air added |
 | Register Source | Always | Per-relay source labels |

@@ -237,16 +237,16 @@ views:
         title: "Dampers (relay ON = closed, OFF = open)"
         columns: 5
         entities:
-          - { entity: switch.iotmug_16_relay_board_relay_1,  name: Stairs }
-          - { entity: switch.iotmug_16_relay_board_relay_2,  name: Bed1-a }
-          - { entity: switch.iotmug_16_relay_board_relay_3,  name: Bed1-b }
-          - { entity: switch.iotmug_16_relay_board_relay_4,  name: Bed2-a }
-          - { entity: switch.iotmug_16_relay_board_relay_5,  name: Bed2-b }
-          - { entity: switch.iotmug_16_relay_board_relay_6,  name: Bed3 }
-          - { entity: switch.iotmug_16_relay_board_relay_7,  name: MstrBed-a }
-          - { entity: switch.iotmug_16_relay_board_relay_8,  name: MstrBed-b }
-          - { entity: switch.iotmug_16_relay_board_relay_9,  name: MstrBath-a }
-          - { entity: switch.iotmug_16_relay_board_relay_10, name: MstrBath-b }
+          - { entity: switch.iotmug_16_relay_board_relay_5, name: Stairs }
+          - { entity: switch.iotmug_16_relay_board_relay_12, name: Bed1-a }
+          - { entity: switch.iotmug_16_relay_board_relay_13, name: Bed1-b }
+          - { entity: switch.iotmug_16_relay_board_relay_10, name: Bed2-a }
+          - { entity: switch.iotmug_16_relay_board_relay_11, name: Bed2-b }
+          - { entity: switch.iotmug_16_relay_board_relay_9, name: Bed3 }
+          - { entity: switch.iotmug_16_relay_board_relay_3, name: MstrBed-a }
+          - { entity: switch.iotmug_16_relay_board_relay_4, name: MstrBed-b }
+          - { entity: switch.iotmug_16_relay_board_relay_1, name: MstrBath-a }
+          - { entity: switch.iotmug_16_relay_board_relay_2, name: MstrBath-b }
 
       - type: gauge
         entity: sensor.upstairs_total_demand

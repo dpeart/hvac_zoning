@@ -75,16 +75,16 @@
     action:
       - repeat:
           for_each:
-            - switch.iotmug_16_relay_board_relay_1
-            - switch.iotmug_16_relay_board_relay_2
+            - switch.iotmug_16_relay_board_relay_5
+            - switch.iotmug_16_relay_board_relay_12
+            - switch.iotmug_16_relay_board_relay_13
+            - switch.iotmug_16_relay_board_relay_10
+            - switch.iotmug_16_relay_board_relay_11
+            - switch.iotmug_16_relay_board_relay_9
             - switch.iotmug_16_relay_board_relay_3
             - switch.iotmug_16_relay_board_relay_4
-            - switch.iotmug_16_relay_board_relay_5
-            - switch.iotmug_16_relay_board_relay_6
-            - switch.iotmug_16_relay_board_relay_7
-            - switch.iotmug_16_relay_board_relay_8
-            - switch.iotmug_16_relay_board_relay_9
-            - switch.iotmug_16_relay_board_relay_10
+            - switch.iotmug_16_relay_board_relay_1
+            - switch.iotmug_16_relay_board_relay_2
           sequence:
             - choose:
                 - conditions:
@@ -123,16 +123,16 @@
     action:
       - repeat:
           for_each:
-            - switch.iotmug_16_relay_board_relay_1
-            - switch.iotmug_16_relay_board_relay_2
+            - switch.iotmug_16_relay_board_relay_5
+            - switch.iotmug_16_relay_board_relay_12
+            - switch.iotmug_16_relay_board_relay_13
+            - switch.iotmug_16_relay_board_relay_10
+            - switch.iotmug_16_relay_board_relay_11
+            - switch.iotmug_16_relay_board_relay_9
             - switch.iotmug_16_relay_board_relay_3
             - switch.iotmug_16_relay_board_relay_4
-            - switch.iotmug_16_relay_board_relay_5
-            - switch.iotmug_16_relay_board_relay_6
-            - switch.iotmug_16_relay_board_relay_7
-            - switch.iotmug_16_relay_board_relay_8
-            - switch.iotmug_16_relay_board_relay_9
-            - switch.iotmug_16_relay_board_relay_10
+            - switch.iotmug_16_relay_board_relay_1
+            - switch.iotmug_16_relay_board_relay_2
           sequence:
             - choose:
                 - conditions:
@@ -187,12 +187,12 @@
       - variables:
           failed_zone_relays: >
             {% set relays = {
-              'sensor.upstairs_zone_1_temp': ['switch.iotmug_16_relay_board_relay_1'],
-              'sensor.upstairs_zone_2_temp': ['switch.iotmug_16_relay_board_relay_2', 'switch.iotmug_16_relay_board_relay_3'],
-              'sensor.upstairs_zone_3_temp': ['switch.iotmug_16_relay_board_relay_4', 'switch.iotmug_16_relay_board_relay_5'],
-              'sensor.upstairs_zone_4_temp': ['switch.iotmug_16_relay_board_relay_6'],
-              'sensor.upstairs_zone_5_temp': ['switch.iotmug_16_relay_board_relay_7', 'switch.iotmug_16_relay_board_relay_8'],
-              'sensor.upstairs_zone_6_temp': ['switch.iotmug_16_relay_board_relay_9', 'switch.iotmug_16_relay_board_relay_10']
+              'sensor.upstairs_zone_1_temp': ['switch.iotmug_16_relay_board_relay_5'],
+              'sensor.upstairs_zone_2_temp': ['switch.iotmug_16_relay_board_relay_12', 'switch.iotmug_16_relay_board_relay_13'],
+              'sensor.upstairs_zone_3_temp': ['switch.iotmug_16_relay_board_relay_10', 'switch.iotmug_16_relay_board_relay_11'],
+              'sensor.upstairs_zone_4_temp': ['switch.iotmug_16_relay_board_relay_9'],
+              'sensor.upstairs_zone_5_temp': ['switch.iotmug_16_relay_board_relay_3', 'switch.iotmug_16_relay_board_relay_4'],
+              'sensor.upstairs_zone_6_temp': ['switch.iotmug_16_relay_board_relay_1', 'switch.iotmug_16_relay_board_relay_2']
             } %}
             {{ relays.get(trigger.entity_id, []) }}
       - service: homeassistant.turn_off
@@ -362,7 +362,7 @@
                           message: >
                             HVAC Minimum Airflow Enforced: Total demand={{ total_demand }}, Min={{ min_airflow }}, Deficit={{ deficit }}. Effective demands -> Z1:{{r1_eff}}, Z2:{{r2_eff}}, Z3:{{r3_eff}}, Z4:{{r4_eff}}, Z5:{{r5_eff}}, Z6:{{r6_eff}}.
 
-              # Unused relays (11-16) are left alone -> default non-energized.
+              # Unused relays (6-8, 14-16) are left alone -> default non-energized.
 
               - service: input_text.set_value
                 target:
@@ -370,125 +370,125 @@
                 data:
                   value: "{{ z1_extra }}|{{ z2_extra }}|{{ z3_extra }}|{{ z4_extra }}|{{ z5_extra }}|{{ z6_extra }}"
 
-              # --- ZONE 1: Stairs (Relay 1) ---
+              # --- ZONE 1: Stairs (Relay 5) ---
               - choose:
-                - conditions: "{{ r1_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_1', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_1
-                - conditions: "{{ r1_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_1', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_1
-
-              # --- ZONE 2: Bed 1 (Relays 2, 3) ---
-              - choose:
-                - conditions: "{{ r2_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_2', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_2
-                - conditions: "{{ r2_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_2', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_2
-              - choose:
-                - conditions: "{{ r2_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_3', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_3
-                - conditions: "{{ r2_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_3', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_3
-              # --- ZONE 3: Bed 2 (Relays 4, 5) ---
-              - choose:
-                - conditions: "{{ r3_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_4', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_4
-                - conditions: "{{ r3_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_4', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_4
-              - choose:
-                - conditions: "{{ r3_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_5', 'off') }}"
+                - conditions: "{{ r1_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_5', 'off') }}"
                   sequence:
                     - service: homeassistant.turn_off
                       target:
                         entity_id: switch.iotmug_16_relay_board_relay_5
-                - conditions: "{{ r3_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_5', 'on') }}"
+                - conditions: "{{ r1_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_5', 'on') }}"
                   sequence:
                     - service: homeassistant.turn_on
                       target:
                         entity_id: switch.iotmug_16_relay_board_relay_5
 
-              # --- ZONE 4: Bed 3 (Relay 6) ---
+              # --- ZONE 2: Bed 1 (Relays 12, 13) ---
               - choose:
-                - conditions: "{{ r4_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_6', 'off') }}"
+                - conditions: "{{ r2_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_12', 'off') }}"
                   sequence:
                     - service: homeassistant.turn_off
                       target:
-                        entity_id: switch.iotmug_16_relay_board_relay_6
-                - conditions: "{{ r4_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_6', 'on') }}"
+                        entity_id: switch.iotmug_16_relay_board_relay_12
+                - conditions: "{{ r2_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_12', 'on') }}"
                   sequence:
                     - service: homeassistant.turn_on
                       target:
-                        entity_id: switch.iotmug_16_relay_board_relay_6
+                        entity_id: switch.iotmug_16_relay_board_relay_12
+              - choose:
+                - conditions: "{{ r2_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_13', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_13
+                - conditions: "{{ r2_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_13', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_13
+              # --- ZONE 3: Bed 2 (Relays 10, 11) ---
+              - choose:
+                - conditions: "{{ r3_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_10', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_10
+                - conditions: "{{ r3_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_10', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_10
+              - choose:
+                - conditions: "{{ r3_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_11', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_11
+                - conditions: "{{ r3_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_11', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_11
 
-              # --- ZONE 5: Master Bed (Relays 7, 8) ---
+              # --- ZONE 4: Bed 3 (Relay 9) ---
               - choose:
-                - conditions: "{{ r5_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_7', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_7
-                - conditions: "{{ r5_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_7', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_7
-              - choose:
-                - conditions: "{{ r5_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_8', 'off') }}"
-                  sequence:
-                    - service: homeassistant.turn_off
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_8
-                - conditions: "{{ r5_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_8', 'on') }}"
-                  sequence:
-                    - service: homeassistant.turn_on
-                      target:
-                        entity_id: switch.iotmug_16_relay_board_relay_8
-              # --- ZONE 6: Master Bath (Relays 9, 10) ---
-              - choose:
-                - conditions: "{{ r6_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_9', 'off') }}"
+                - conditions: "{{ r4_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_9', 'off') }}"
                   sequence:
                     - service: homeassistant.turn_off
                       target:
                         entity_id: switch.iotmug_16_relay_board_relay_9
-                - conditions: "{{ r6_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_9', 'on') }}"
+                - conditions: "{{ r4_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_9', 'on') }}"
                   sequence:
                     - service: homeassistant.turn_on
                       target:
                         entity_id: switch.iotmug_16_relay_board_relay_9
+
+              # --- ZONE 5: Master Bed (Relays 3, 4) ---
               - choose:
-                - conditions: "{{ r6_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_10', 'off') }}"
+                - conditions: "{{ r5_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_3', 'off') }}"
                   sequence:
                     - service: homeassistant.turn_off
                       target:
-                        entity_id: switch.iotmug_16_relay_board_relay_10
-                - conditions: "{{ r6_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_10', 'on') }}"
+                        entity_id: switch.iotmug_16_relay_board_relay_3
+                - conditions: "{{ r5_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_3', 'on') }}"
                   sequence:
                     - service: homeassistant.turn_on
                       target:
-                        entity_id: switch.iotmug_16_relay_board_relay_10
+                        entity_id: switch.iotmug_16_relay_board_relay_3
+              - choose:
+                - conditions: "{{ r5_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_4', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_4
+                - conditions: "{{ r5_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_4', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_4
+              # --- ZONE 6: Master Bath (Relays 1, 2) ---
+              - choose:
+                - conditions: "{{ r6_eff >= 1 and not is_state('switch.iotmug_16_relay_board_relay_1', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_1
+                - conditions: "{{ r6_eff < 1 and not is_state('switch.iotmug_16_relay_board_relay_1', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_1
+              - choose:
+                - conditions: "{{ r6_eff >= 2 and not is_state('switch.iotmug_16_relay_board_relay_2', 'off') }}"
+                  sequence:
+                    - service: homeassistant.turn_off
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_2
+                - conditions: "{{ r6_eff < 2 and not is_state('switch.iotmug_16_relay_board_relay_2', 'on') }}"
+                  sequence:
+                    - service: homeassistant.turn_on
+                      target:
+                        entity_id: switch.iotmug_16_relay_board_relay_2
         default:
           - service: input_text.set_value
             target:
@@ -497,17 +497,41 @@
               value: "0|0|0|0|0|0"
           # --- FAILSAFE: OPEN ALL ACTIVE DAMPERS; KEEP UNUSED RELAYS CLOSED ---
           - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_1', 'off') }}"
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_5', 'off') }}"
                 sequence:
                   - service: homeassistant.turn_off
                     target:
-                      entity_id: switch.iotmug_16_relay_board_relay_1
+                      entity_id: switch.iotmug_16_relay_board_relay_5
           - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_2', 'off') }}"
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_12', 'off') }}"
                 sequence:
                   - service: homeassistant.turn_off
                     target:
-                      entity_id: switch.iotmug_16_relay_board_relay_2
+                      entity_id: switch.iotmug_16_relay_board_relay_12
+          - choose:
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_13', 'off') }}"
+                sequence:
+                  - service: homeassistant.turn_off
+                    target:
+                      entity_id: switch.iotmug_16_relay_board_relay_13
+          - choose:
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_10', 'off') }}"
+                sequence:
+                  - service: homeassistant.turn_off
+                    target:
+                      entity_id: switch.iotmug_16_relay_board_relay_10
+          - choose:
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_11', 'off') }}"
+                sequence:
+                  - service: homeassistant.turn_off
+                    target:
+                      entity_id: switch.iotmug_16_relay_board_relay_11
+          - choose:
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_9', 'off') }}"
+                sequence:
+                  - service: homeassistant.turn_off
+                    target:
+                      entity_id: switch.iotmug_16_relay_board_relay_9
           - choose:
               - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_3', 'off') }}"
                 sequence:
@@ -521,41 +545,17 @@
                     target:
                       entity_id: switch.iotmug_16_relay_board_relay_4
           - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_5', 'off') }}"
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_1', 'off') }}"
                 sequence:
                   - service: homeassistant.turn_off
                     target:
-                      entity_id: switch.iotmug_16_relay_board_relay_5
+                      entity_id: switch.iotmug_16_relay_board_relay_1
           - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_6', 'off') }}"
+              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_2', 'off') }}"
                 sequence:
                   - service: homeassistant.turn_off
                     target:
-                      entity_id: switch.iotmug_16_relay_board_relay_6
-          - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_7', 'off') }}"
-                sequence:
-                  - service: homeassistant.turn_off
-                    target:
-                      entity_id: switch.iotmug_16_relay_board_relay_7
-          - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_8', 'off') }}"
-                sequence:
-                  - service: homeassistant.turn_off
-                    target:
-                      entity_id: switch.iotmug_16_relay_board_relay_8
-          - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_9', 'off') }}"
-                sequence:
-                  - service: homeassistant.turn_off
-                    target:
-                      entity_id: switch.iotmug_16_relay_board_relay_9
-          - choose:
-              - conditions: "{{ not is_state('switch.iotmug_16_relay_board_relay_10', 'off') }}"
-                sequence:
-                  - service: homeassistant.turn_off
-                    target:
-                      entity_id: switch.iotmug_16_relay_board_relay_10
+                      entity_id: switch.iotmug_16_relay_board_relay_2
           - service: system_log.write
             data:
               level: warning

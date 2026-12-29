@@ -487,7 +487,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_1') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_1') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_5') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_5') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 1 Min-Air Registers"
         unique_id: upstairs_zone_1_min_air_registers
         icon: mdi:air-filter
@@ -499,7 +499,7 @@ template:
         unique_id: upstairs_zone_1_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_1') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_5') %}
           {% set demand = states('sensor.upstairs_zone_1_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[0] | int(0) %}
@@ -514,7 +514,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_2') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_3') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_2') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_3') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_12') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_13') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_12') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_13') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 2 Min-Air Registers"
         unique_id: upstairs_zone_2_min_air_registers
         icon: mdi:air-filter
@@ -526,7 +526,7 @@ template:
         unique_id: upstairs_zone_2_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_2') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_12') %}
           {% set demand = states('sensor.upstairs_zone_2_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[1] | int(0) %}
@@ -540,7 +540,7 @@ template:
         unique_id: upstairs_zone_2_register_2_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_3') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_13') %}
           {% set demand = states('sensor.upstairs_zone_2_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[1] | int(0) %}
@@ -555,7 +555,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_4') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_5') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_4') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_5') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_10') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_11') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_10') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_11') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 3 Min-Air Registers"
         unique_id: upstairs_zone_3_min_air_registers
         icon: mdi:air-filter
@@ -567,7 +567,7 @@ template:
         unique_id: upstairs_zone_3_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_4') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_10') %}
           {% set demand = states('sensor.upstairs_zone_3_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[2] | int(0) %}
@@ -581,7 +581,7 @@ template:
         unique_id: upstairs_zone_3_register_2_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_5') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_11') %}
           {% set demand = states('sensor.upstairs_zone_3_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[2] | int(0) %}
@@ -596,7 +596,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_6') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_6') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_9') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_9') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 4 Min-Air Registers"
         unique_id: upstairs_zone_4_min_air_registers
         icon: mdi:air-filter
@@ -608,7 +608,7 @@ template:
         unique_id: upstairs_zone_4_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_6') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_9') %}
           {% set demand = states('sensor.upstairs_zone_4_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[3] | int(0) %}
@@ -623,7 +623,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_7') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_8') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_7') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_8') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_3') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_4') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_3') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_4') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 5 Min-Air Registers"
         unique_id: upstairs_zone_5_min_air_registers
         icon: mdi:air-filter
@@ -635,7 +635,7 @@ template:
         unique_id: upstairs_zone_5_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_7') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_3') %}
           {% set demand = states('sensor.upstairs_zone_5_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[4] | int(0) %}
@@ -649,7 +649,7 @@ template:
         unique_id: upstairs_zone_5_register_2_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_8') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_4') %}
           {% set demand = states('sensor.upstairs_zone_5_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[4] | int(0) %}
@@ -664,7 +664,7 @@ template:
         icon: mdi:air-filter
         unit_of_measurement: "registers"
         state: >
-          {% if states('switch.iotmug_16_relay_board_relay_9') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_10') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_9') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_10') == 'off' else 0) }}{% endif %}
+          {% if states('switch.iotmug_16_relay_board_relay_1') not in ['on', 'off'] or states('switch.iotmug_16_relay_board_relay_2') not in ['on', 'off'] %}unknown{% else %}{{ (1 if states('switch.iotmug_16_relay_board_relay_1') == 'off' else 0) + (1 if states('switch.iotmug_16_relay_board_relay_2') == 'off' else 0) }}{% endif %}
       - name: "Upstairs Zone 6 Min-Air Registers"
         unique_id: upstairs_zone_6_min_air_registers
         icon: mdi:air-filter
@@ -676,7 +676,7 @@ template:
         unique_id: upstairs_zone_6_register_1_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_9') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_1') %}
           {% set demand = states('sensor.upstairs_zone_6_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[5] | int(0) %}
@@ -690,7 +690,7 @@ template:
         unique_id: upstairs_zone_6_register_2_source
         icon: mdi:source-branch
         state: >
-          {% set relay_state = states('switch.iotmug_16_relay_board_relay_10') %}
+          {% set relay_state = states('switch.iotmug_16_relay_board_relay_2') %}
           {% set demand = states('sensor.upstairs_zone_6_raw_registers') | int(0) %}
           {% set alloc = states('input_text.hvac_upstairs_min_airflow_allocation').split('|') %}
           {% set min_added = alloc[5] | int(0) %}
