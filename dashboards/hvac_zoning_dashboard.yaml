@@ -219,6 +219,8 @@ views:
         entities:
           - entity: input_number.hvac_min_airflow
             name: Min Airflow
+          - entity: input_number.hvac_upstairs_high_blower_min_airflow
+            name: Min Airflow · High Blower
           - entity: input_number.hvac_zone_sensitivity
             name: Sensitivity
           - entity: input_number.hvac_zone_deadband

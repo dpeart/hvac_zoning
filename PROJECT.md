@@ -199,6 +199,8 @@ extraN     = registers handed out by the allocator
 rN_eff     = rN + extraN                       # drives the relays
 ```
 
+**Upstairs high-blower floor:** `min_airflow` is raised to at least `input_number.hvac_upstairs_high_blower_min_airflow` (8) while the blower draws more than `input_number.hvac_upstairs_high_blower_watts` (120 W), or if its power reading is missing or over 5 minutes old. Normal boiler and heat pump heating draws about 75–105 W, so `hvac_min_airflow` applies then. Counts are dampered registers only; Bed 1 and Master Bath each also have one undampered register.
+
 The allocator hands out the deficit one register at a time, never beyond a zone's physical capacity, choosing the eligible zone with the **highest signed error** (the zone furthest behind setpoint, or least over-shot):
 
 - **Total demand > 0:** at most one extra register per zone per pass (upstairs 2 passes, downstairs 3), spreading the minimum air across the neediest zones.

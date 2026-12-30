@@ -284,7 +284,17 @@
       r6: "{{ states('sensor.upstairs_zone_6_raw_registers') | int(0) if is_number(states('sensor.upstairs_zone_6_error')) else 2 }}"
       total_demand: "{{ r1 + r2 + r3 + r4 + r5 + r6 }}"
       total_max_registers: 10
-      min_airflow: "{{ [states('input_number.hvac_min_airflow') | int(1), 10] | min }}"
+      # Airflow floor: when the blower runs hard (long warm-ups, cooling), or its
+      # power reading is missing or stale, more registers must stay open.
+      min_airflow: >
+        {% set base = states('input_number.hvac_min_airflow') | int(1) %}
+        {% set src = expand(states('input_text.hvac_upstairs_blower_power_entity')) %}
+        {% set fresh = src | count > 0 and is_number(src[0].state)
+           and (now() - src[0].last_reported).total_seconds() <= 300 %}
+        {% set normal = fresh
+           and src[0].state | float <= states('input_number.hvac_upstairs_high_blower_watts') | float(120) %}
+        {% set high = states('input_number.hvac_upstairs_high_blower_min_airflow') | int(8) %}
+        {{ [base if normal else [base, high] | max, 10] | min }}
       # When demand exists, allocate the minimum-airflow deficit one register
       # per zone per pass in signed-error priority order. If total demand is
       # zero, fill the coolest eligible zone (highest signed error) to its

@@ -86,6 +86,27 @@ input_number:
     unit_of_measurement: "W"
     icon: mdi:fan
 
+  # --- Airflow floor at high blower speed ---
+  # Normal heating draws ~75-105 W. Above this, the higher minimum below applies.
+  hvac_upstairs_high_blower_watts:
+    name: HVAC Upstairs High Blower Threshold
+    min: 105
+    max: 300
+    step: 5
+    initial: 120
+    unit_of_measurement: "W"
+    icon: mdi:fan-chevron-up
+
+  # Dampered registers kept open at high blower speed (the two undampered ones are extra).
+  hvac_upstairs_high_blower_min_airflow:
+    name: HVAC Upstairs High Blower Minimum Airflow
+    min: 5
+    max: 10
+    step: 1
+    initial: 8
+    unit_of_measurement: "registers"
+    icon: mdi:air-filter
+
 input_select:
   # What a running blower means while the cloud link is down. 'off' = not zoned.
   hvac_upstairs_last_mode:
